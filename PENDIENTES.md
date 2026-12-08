@@ -86,4 +86,4 @@
 
 - Reglas de categorización con subcategoría y subcategoría para ingresos (en `trabajo-nocturno`, sin publicar). Ver CLAUDE.md. Tests en `reglas-subcategoria.spec.js`. Suite: 1296 verdes.
 - Carga de días de «Meli Extra» desde capturas de pantalla (botón «+» sobre el micrófono; en `trabajo-nocturno`, sin publicar). Pendiente: probar con una captura y API key reales. Ver CLAUDE.md. Tests en `captura-meli.spec.js`.
-- Botón «+» ampliado a archivos y fotos de resúmenes (en `trabajo-nocturno`, sin publicar; falta la revisión del usuario). Pendiente: probar en el celular el selector de archivos y fotos reales con API key; las compras en cuotas de una foto quedan destildadas (se anotan a mano con el total). Tests en `captura-resumenes.spec.js`.
+- Botón «+» ampliado a archivos y fotos de resúmenes (publicado; el arreglo del selector para Android está en `trabajo-nocturno` sin publicar). Pendiente: probar en el celular que el selector deje elegir .xls/.pdf (sin test automatizado posible) y probar fotos reales con API key; las compras en cuotas de una foto quedan destildadas (se anotan a mano con el total). Tests en `captura-resumenes.spec.js`.
