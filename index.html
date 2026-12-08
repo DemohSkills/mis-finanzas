@@ -7690,6 +7690,40 @@ function parseSantander(aoa) {
   return parsed;
 }
 
+// ── Santander PDF parser ──────────────────────────────
+// «Mi resumen de cuenta»: solo la sección en pesos. Devuelve la misma forma que parseSantander.
+const _SANT_PDF_FILA = /^(\d{2})\/(\d{2})\/(\d{2})\s+(?:(\d+)\s+)?(.+?)((?:\s+-?\$\s*[\d.]+,\d{2})+)$/;
+const _SANT_PDF_PIE = /^(banco santander argentina|\*\s*salvo error|\d+ - \d+$)/i;
+function parseSantanderPDF(lineas) {
+  const textos = [...lineas].sort((a, b) => a.y - b.y).map(l => l.text.trim());
+  const inicio = textos.findIndex(t => /^movimientos en pesos$/i.test(t));
+  if (inicio < 0) throw new Error('No se encontró la sección «Movimientos en pesos».');
+  const montos = s => (s.match(/-?\$\s*[\d.]+,\d{2}/g) || []).map(m => parseFloat(m.replace(/[$\s.]/g, '').replace(',', '.')));
+  const roto = () => new Error('El archivo parece incompleto o alterado (los saldos no cierran).');
+  const movs = [];
+  let saldo = null, actual = null, enPie = false, completo = false;
+  for (const t of textos.slice(inicio + 1)) {
+    if (/^saldo total/i.test(t)) { completo = saldo !== null && Math.abs(montos(t).pop() - saldo) <= 0.01; break; }
+    if (/^fecha comprobante movimiento/i.test(t)) { enPie = false; continue; }
+    if (_SANT_PDF_PIE.test(t)) { enPie = true; continue; }
+    if (enPie) continue;
+    const f = t.match(_SANT_PDF_FILA);
+    if (!f) { if (actual) actual.detalle = `${actual.detalle} ${t}`.trim(); continue; }
+    const [, d, m, a, ref = '', concepto, cola] = f;
+    const valores = montos(cola);
+    const nuevoSaldo = valores.pop();
+    if (/^saldo inicial$/i.test(concepto)) { saldo = nuevoSaldo; continue; }
+    const monto = Math.round(valores.reduce((s, v) => s + v, 0) * 100) / 100;
+    if (!valores.length || saldo === null || Math.abs(saldo + monto - nuevoSaldo) > 0.01) throw roto();
+    saldo = nuevoSaldo;
+    actual = { fecha: `20${a}-${m}-${d}`, concepto, detalle: '', monto, saldo, ref, _i: movs.length };
+    movs.push(actual);
+  }
+  if (!completo) throw roto();
+  if (!movs.length) throw new Error('No se encontraron movimientos en pesos.');
+  return movs.map(f => ({ ...f, desc: f.detalle ? `${f.concepto}\t${f.detalle}` : f.concepto }));
+}
+
 // ── Mercado Pago parser ───────────────────────────────
 function parseMercadoPago(lineas) {
   const sorted = [...lineas].sort((a, b) => a.y - b.y);
@@ -9336,6 +9370,13 @@ function _deshacerUltimaImpMC() {
 const _PDF_MP_RE = /RESUMEN DE CUENTA EN PESOS/i;
 const _PDF_MC_RE = /DETALLE DE MOVIMIENTOS/i;   // MP también lo trae: probar MP primero
 const _textoPDF = lineas => lineas.map(l => l.text).join(' ');
+const _PDF_SANT_RE = /Caja de Ahorro en pesos Cuenta Corriente en pesos Saldo en cuenta/i;
+
+// El PDF de cuenta puede ser de Santander o de Mercado Pago
+function _impProcesarPDFCuenta(lineas) {
+  if (!_PDF_SANT_RE.test(_textoPDF(lineas))) return _impProcesarMP(lineas);
+  _impProcesarBanco('Banco Santander', parseSantanderPDF(lineas), _categorizarSant);
+}
 const _hojaSantander = wb => wb.SheetNames.find(n => n.toLowerCase().includes('ultimos')) || wb.SheetNames[0];
 const _filasHoja = (XLSX, wb, nombre) => XLSX.utils.sheet_to_json(wb.Sheets[nombre], { header: 1, raw: false, defval: '' });
 
@@ -9398,7 +9439,7 @@ async function _impDetectarArchivo(file) {
     const pdfjsLib = await _cargarPDFJS();
     const lineas = await _extraerLineasPDF(await pdfjsLib.getDocument({ data: await ab() }).promise);
     const texto = _textoPDF(lineas);
-    if (_PDF_MP_RE.test(texto)) return { abrir: abrirImportModal, status: 'impStatus', procesar: () => _impProcesarMP(lineas) };
+    if (_PDF_SANT_RE.test(texto) || _PDF_MP_RE.test(texto)) return { abrir: abrirImportModal, status: 'impStatus', procesar: () => _impProcesarPDFCuenta(lineas) };
     if (_PDF_MC_RE.test(texto)) return { abrir: abrirImportMCModal, status: 'impMcStatus', procesar: () => _impProcesarMc(lineas) };
     return null;
   }
@@ -9501,7 +9542,7 @@ function abrirImportModal() {
         </div>
       </div>
     </details>
-    <p class="meta">Seleccioná el archivo: <b>.xls/.xlsx</b> (Banco Santander) o <b>.pdf</b> (Mercado Pago). El parseo es local; el archivo no se sube a ningún servidor.</p>
+    <p class="meta">Seleccioná el archivo: <b>.xls/.xlsx</b> o <b>.pdf</b> (Banco Santander) o <b>.pdf</b> (Mercado Pago). El parseo es local; el archivo no se sube a ningún servidor.</p>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
       <input type="file" id="impFile" accept=".xls,.xlsx,.pdf" style="flex:1;font-size:.82rem;">
     </div>
@@ -9529,7 +9570,7 @@ function abrirImportModal() {
         const ab = await file.arrayBuffer();
         const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
         const lineas = await _extraerLineasPDF(pdf);
-        _impProcesarMP(lineas);
+        _impProcesarPDFCuenta(lineas);
       } catch (err) { st.textContent = `❌ ${err.message}`; }
     } else {
       st.textContent = 'Cargando SheetJS…';
@@ -9550,6 +9591,7 @@ function abrirImportModal() {
 
 // Expose for Playwright tests
 window.parseSantander = parseSantander;
+window.parseSantanderPDF = parseSantanderPDF;
 window._categorizarSant = _categorizarSant;
 window.parseMercadoPago = parseMercadoPago;
 window._categorizarMP = _categorizarMP;
