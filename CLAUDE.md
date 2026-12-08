@@ -145,7 +145,7 @@ PWA de finanzas personales (single-page app). Funciona offline. Publicada con Gi
 - `cobradas[].estimado:true` (solo historial con `neto`): el depositado fue calculado, no real. Se muestra con «~»; `cwResumen` devuelve `estimadas`. Editar con ✎ (`cwEditarHistorial`/`cwGuardarEdHistorial`, modal `#cwHistEdModal`) permite reemplazarlo por el real.
 
 ## Micrófono flotante y padding inferior
-- `main` lleva `padding-bottom: calc(96px + env(safe-area-inset-bottom))` (alto del micrófono + margen + 24 px) para que el final de cada pestaña quede sobre `#fabVoz`. Excepción: Inicio (90 px) por su presupuesto de altura en `inicio-compacto.spec.js`.
+- `#fabVoz` apila dos botones de 56 px: `#btnCaptura` («+», verde) arriba de `#btnVoz`. `main` lleva `padding-bottom: calc(160px + env(safe-area-inset-bottom))` para que el final de cada pestaña quede sobre ambos. Excepción: Inicio (90 px) por su presupuesto de altura en `inicio-compacto.spec.js`. Con la tarjeta de voz abierta (`#voiceConfirm`) el «+» se oculta.
 
 ## Ganancia del mes: comparación «vs mes anterior»
 - `_ganCmpValida(ym)`: solo se dibuja `#ganCmp` si el movimiento más antiguo de `estado.gastos` es ≤ día 7 del mes anterior (si no, el mes anterior está incompleto: se oculta sin mensaje).
@@ -227,3 +227,10 @@ PWA de finanzas personales (single-page app). Funciona offline. Publicada con Gi
 - Formulario: `_aplicarReglaForm` (descripción y cambio de tipo; gasto o ingreso, filtra por el tipo del formulario) fija categoría y subcategoría (aviso «Sugerida por una regla»; no pisa lo que el usuario tocó). `_subcatChips`/`_subcatSugerir` filtran por `$('tipo').value`.
 - Voz: la regla (filtrada por gasto/ingreso según el tipo de la tarjeta) elige la categoría; al guardar gasto/ingreso se agrega `subcategoria` solo si la categoría elegida es la de la regla. El borrador no lleva subcategoría.
 - Importadores: Santander/MP aplican la regla (categoría + subcategoría, tipo según la lista de ingresos); Visa/Mastercard solo reglas de categorías de GASTO (un «ypf» de ingreso no pisa compras de tarjeta). Cambiar la categoría en la vista previa descarta la subcategoría. Tests: `reglas-subcategoria.spec.js`.
+
+## Carga desde capturas (cobro semanal «Meli Extra»)
+- `#btnCaptura` → `#capFile` (`accept="image/*" multiple`, SIN `capture`: en el celular forzaría la cámara y no dejaría elegir capturas). Destino fijo: el cobro semanal llamado exactamente «Meli Extra»; si no existe, avisa y no crea nada. Usa la misma API key que la voz (`finanzas-v1-apikey`).
+- Cada imagen va aparte a `claude-haiku-4-5` (bloque `image` base64 + `CAP_PROMPT`); devuelve `{semana, dias:[{fecha_texto,dia_semana,monto}], desafios:[{id_desafio,monto}]}` sin el «Total acumulado». Una imagen que falla se informa y no frena las demás.
+- El año se resuelve en código (`_capFecha`: actual, o el anterior si quedaría en el futuro). Un desafío no tiene fecha en pantalla: toma el último día de su captura, o el fin de semana del encabezado, o hoy; la fecha es editable en `#capModal`.
+- Duplicados (destildados, se pueden forzar): días por fecha; desafíos por `idDesafio` (campo opcional de la entrada), y si falta, por mismo monto en la misma semana. También entre capturas del mismo lote. Una fecha de más de 60 días (`CAP_DIAS_VIEJA`) también queda destildada.
+- Confirmar usa `cwValidarEntrada` + `cwNuevaEntrada`; una fila rechazada muestra el motivo y no aborta el resto. Tests: `captura-meli.spec.js`.

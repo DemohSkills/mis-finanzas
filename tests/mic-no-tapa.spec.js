@@ -31,12 +31,12 @@ for (const tema of ['neon-azul', 'claro']) {
       const r = await page.evaluate(v => {
         const main = document.querySelector('main');
         const pb = parseFloat(getComputedStyle(main).paddingBottom);
-        const fab = document.getElementById('btnVoz').getBoundingClientRect();
+        const fab = document.getElementById('btnCaptura').getBoundingClientRect(); // el botón flotante más alto
         const kids = [...document.getElementById('vista-' + v).querySelectorAll('*')].filter(e => e.getBoundingClientRect().height > 0);
         const fondo = Math.max(...kids.map(e => e.getBoundingClientRect().bottom));
         return { pb, fabTop: fab.top, fabH: fab.height, fondo };
       }, vista);
-      expect(r.pb).toBeGreaterThanOrEqual(r.fabH + 16 + 24);
+      expect(r.pb).toBeGreaterThanOrEqual(2 * r.fabH + 8 + 16 + 24);
       expect(r.fondo).toBeLessThanOrEqual(r.fabTop - 24 + 1);
       await page.screenshot({ path: path.resolve(__dirname, '..', 'capturas-tmp', `t3-${vista}-fondo-${tema}.png`) });
     });

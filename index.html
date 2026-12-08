@@ -76,7 +76,7 @@ html[data-theme^="neon"] .borr-pill{box-shadow:0 0 12px rgba(255,210,74,.7);}
 *{box-sizing:border-box;}
 html{background:var(--bg);}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;}
-main{max-width:760px;margin:0 auto;padding:16px 16px calc(96px + env(safe-area-inset-bottom));}
+main{max-width:760px;margin:0 auto;padding:16px 16px calc(160px + env(safe-area-inset-bottom));}
 @keyframes swIzq{from{opacity:.2;transform:translateX(36px)}to{opacity:1;transform:none}}
 @keyframes swDer{from{opacity:.2;transform:translateX(-36px)}to{opacity:1;transform:none}}
 .vista.sw-izq{animation:swIzq .22s ease-out}
@@ -545,6 +545,16 @@ body.ocultar .vt-monto,body.ocultar .vt-sub{display:none!important;}
 .fab-voz-status{font-size:.78rem;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:8px;padding:5px 10px;max-width:240px;text-align:right;}
 .fab-voz-status:empty{display:none;}
 body:has(.overlay:not([hidden])) #fabVoz{display:none;}
+.fab-voz-btn.fab-cap-btn{background:#15803d;font-size:2rem;line-height:1;}
+#fabVoz:has(#voiceConfirm:not([hidden])) .fab-cap-btn{display:none;} /* la tarjeta de voz necesita ese alto */
+/* ── Carga desde captura ────────────────────────────────────── */
+.cap-fila{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);font-size:.85rem;}
+.cap-fila input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;}
+.cap-inf{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere;}
+.cap-inf input[type=date]{font:inherit;border:1px solid var(--border);border-radius:6px;padding:2px 6px;background:var(--bg);color:var(--text);max-width:100%;}
+.cap-nota{color:var(--warn);font-size:.75rem;}
+.cap-nota:empty{display:none;}
+.cap-errores{color:var(--danger);font-size:.8rem;}
 /* ── CSV / import-export ─────────────────────────────────────── */
 .csv-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
 .import-preview{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:10px;}
@@ -1908,7 +1918,23 @@ try{
 <div id="fabVoz">
   <div id="voiceConfirm" hidden></div>
   <div class="fab-voz-status" id="voiceStatus"></div>
+  <button type="button" class="fab-voz-btn fab-cap-btn" id="btnCaptura" aria-label="Cargar captura de Meli Extra">+</button>
   <button type="button" class="fab-voz-btn" id="btnVoz" aria-label="Cargar por voz">🎙</button>
+</div>
+
+<!-- Sin atributo capture: en el celular forzaría la cámara y no dejaría elegir capturas de la galería -->
+<input type="file" id="capFile" accept="image/*" multiple hidden>
+<div class="overlay" id="capModal" hidden>
+  <div class="wiz-box" style="max-width:380px;">
+    <h2 style="margin:0 0 8px;font-size:1rem;">📷 Capturas · Meli Extra</h2>
+    <p id="capEstado" class="meta" role="status"></p>
+    <div id="capErrores" class="cap-errores" role="alert"></div>
+    <div id="capFilas"></div>
+    <div class="wiz-actions">
+      <button type="button" class="primary" id="btnCapOk">Cargar</button>
+      <button type="button" id="btnCapCancel">Cancelar</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -5474,6 +5500,178 @@ function mostrarConfirmVoz(monto, medio, desc, tipo='gasto', catIA='', opts={}){
   };
   dibujar();
 }
+
+// ═══════════════════════════════════════════════════════
+// CARGA DESDE CAPTURA (cobro semanal «Meli Extra»)
+// ═══════════════════════════════════════════════════════
+const CAP_COBRO='Meli Extra';
+const CAP_MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const CAP_TIPOS_IMG=['image/jpeg','image/png','image/webp','image/gif'];
+const CAP_MAX_B64=5*1024*1024;
+const CAP_DIAS_VIEJA=60; // más antigua que esto: probable mala lectura, queda destildada
+const CAP_PROMPT=`Es una captura de la app de envíos con las ganancias de una semana. Extraé:
+- "semana": el texto del encabezado "Semana ... al ..." (cadena vacía si no se ve).
+- "dias": una entrada por cada fila de día (ej. "Domingo 06/dic   $ 85.810,00"): "fecha_texto" tal cual aparece ("06/dic", sin agregar año), "dia_semana" y "monto".
+- "desafios": una entrada por cada tarjeta de "Desafíos alcanzados": "id_desafio" (el número que sigue a "ID") y "monto".
+NO incluyas "Total acumulado" como día ni como desafío. No inventes filas.
+Los montos van como número, sin separador de miles y con punto decimal (85810.00).
+Respondé SOLO con JSON válido: {"semana":"","dias":[{"fecha_texto":"","dia_semana":"","monto":0}],"desafios":[{"id_desafio":"","monto":0}]}`;
+
+let _capRun=0, _capFilas=[], _capHecho=false;
+const _capCobro=()=>(estado.cobrosSemanales||[]).find(c=>_normVoz(c.nombre).trim()===_normVoz(CAP_COBRO));
+
+// "Domingo 06/dic" → {mes, dia}; null si no hay día/mes reconocible.
+function _capDiaMes(texto){
+  const m=_normVoz(texto).match(/(\d{1,2})\s*\/\s*([a-z]{3,}|\d{1,2})/);
+  if(!m) return null;
+  const pal=m[2].slice(0,3);
+  const mes=/^\d/.test(m[2])?Number(m[2]):pal==='set'?9:CAP_MESES.indexOf(pal)+1;
+  return mes>=1&&mes<=12?{mes,dia:Number(m[1])}:null;
+}
+const _capIso=(a,{mes,dia})=>{
+  const s=`${a}-${String(mes).padStart(2,'0')}-${String(dia).padStart(2,'0')}`;
+  const d=new Date(s+'T12:00:00');
+  return !isNaN(d)&&d.getDate()===dia?s:null;
+};
+// La captura no trae año: el actual, o el anterior si con el actual la fecha quedaría futura.
+function _capFecha(texto){
+  const dm=_capDiaMes(texto); if(!dm) return null;
+  const a=Number(hoy().slice(0,4)), f=_capIso(a,dm);
+  return f&&f<=hoy()?f:_capIso(a-1,dm);
+}
+// Fin de semana del encabezado ("Semana 30 al 06/dic"); si es la semana en curso, hoy.
+function _capFinSemana(texto){
+  const dm=_capDiaMes(String(texto||'').split(/\bal\b/i).pop()); if(!dm) return null;
+  const f=_capIso(Number(hoy().slice(0,4)),dm);
+  return f&&f>hoy()&&cwLunes(f)<=hoy()?hoy():_capFecha(`${dm.dia}/${dm.mes}`);
+}
+
+function _capLeerArchivo(file){
+  return new Promise((ok,mal)=>{
+    const r=new FileReader();
+    r.onload=()=>{
+      const m=String(r.result).match(/^data:([^;,]+);base64,(.*)$/);
+      if(!m||!CAP_TIPOS_IMG.includes(m[1])) return mal(new Error('formato de imagen no soportado'));
+      if(m[2].length>CAP_MAX_B64) return mal(new Error('la imagen pesa demasiado (máximo 5 MB)'));
+      ok({media_type:m[1],data:m[2]});
+    };
+    r.onerror=()=>mal(new Error('no se pudo leer el archivo'));
+    r.readAsDataURL(file);
+  });
+}
+async function _capPedirIA(img, apiKey){
+  const res=await fetch('https://api.anthropic.com/v1/messages',{
+    method:'POST',
+    headers:{'x-api-key':apiKey,'anthropic-version':'2023-06-01','content-type':'application/json','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:'claude-haiku-4-5',max_tokens:2000,messages:[{role:'user',content:[
+      {type:'image',source:{type:'base64',...img}},
+      {type:'text',text:CAP_PROMPT},
+    ]}]}),
+  });
+  if(!res.ok) throw new Error('API error '+res.status);
+  const data=await res.json();
+  if(data.stop_reason==='max_tokens') throw new Error('la respuesta quedó incompleta');
+  const match=(data.content?.[0]?.text||'').match(/\{[\s\S]*\}/);
+  if(!match) throw new Error('la respuesta no se pudo interpretar');
+  return JSON.parse(match[0]);
+}
+// Respuesta de la IA de una imagen → filas {tipo, fecha, monto, idDesafio, estimada} + cantidad de filas ilegibles.
+function _capFilasDe(r){
+  const filas=[]; let ilegibles=0;
+  const lista=x=>Array.isArray(x)?x:[];
+  for(const d of lista(r.dias)){
+    const fecha=_capFecha(d?.fecha_texto), monto=_montoVoz(d?.monto);
+    if(fecha&&monto>0) filas.push({tipo:'dia',fecha,monto,idDesafio:'',estimada:false}); else ilegibles++;
+  }
+  // El desafío no trae fecha: se le asigna el último día de la captura (o el fin de su semana).
+  const ref=filas.map(f=>f.fecha).sort().pop()||_capFinSemana(r.semana);
+  for(const d of lista(r.desafios)){
+    const monto=_montoVoz(d?.monto);
+    if(monto>0) filas.push({tipo:'desafio',fecha:ref||hoy(),monto,idDesafio:String(d.id_desafio??'').replace(/\D/g,''),estimada:!ref}); else ilegibles++;
+  }
+  return {filas,ilegibles};
+}
+// Motivo para dejar destildada una fila: ya cargada en el cobro o repetida entre capturas. '' si es nueva.
+function _capDuplicado(cs, f, previas){
+  const igual=x=>{
+    if((x.tipo==='desafio')!==(f.tipo==='desafio')) return false;
+    if(f.tipo!=='desafio') return x.fecha===f.fecha;
+    if(f.idDesafio&&x.idDesafio) return x.idDesafio===f.idDesafio;
+    return x.monto===f.monto&&cwLunes(x.fecha)===cwLunes(f.fecha);
+  };
+  const ya=(cs.entradas||[]).find(igual);
+  if(ya) return `ya cargado (${fmtV(ya.monto)})`+(ya.monto!==f.monto?': si la tildás se suma otra entrada':'');
+  return previas.some(igual)?'repetida en las capturas':'';
+}
+
+function _capPintar(){
+  $('capFilas').innerHTML=_capFilas.map((f,i)=>`<div class="cap-fila" data-i="${i}">
+    <input type="checkbox" class="cap-chk" aria-label="Cargar esta fila" ${f.dup||f.vieja?'':'checked'}>
+    <span class="cap-inf">${f.tipo==='desafio'
+      ?`<span>🏆 Desafío${f.idDesafio?' · ID '+esc(f.idDesafio):''}</span><input type="date" class="cap-fecha" aria-label="Fecha del desafío" value="${f.fecha}" max="${hoy()}">`
+      :`<span>${_fechaAA(f.fecha)} · Día</span>`}<span class="cap-nota">${f.dup||(f.vieja?'fecha antigua: revisala':f.estimada?'fecha estimada: revisala':'')}</span></span>
+    <span class="num">${fmtV(f.monto)}</span></div>`).join('');
+}
+const _capCerrar=()=>{ _capRun++; _capFilas=[]; $('capModal').setAttribute('hidden',''); };
+
+async function _capProcesar(files){
+  const cs=_capCobro(), apiKey=ls.get(APIKEY_K); if(!cs||!apiKey||!files.length) return;
+  const run=++_capRun, errores=[], filas=[];
+  _capHecho=false; _capFilas=[];
+  $('capFilas').innerHTML=''; $('capErrores').textContent='';
+  $('btnCapOk').hidden=false; $('btnCapOk').disabled=true; $('btnCapCancel').textContent='Cancelar';
+  $('capModal').removeAttribute('hidden');
+  for(let i=0;i<files.length;i++){
+    $('capEstado').textContent=`Leyendo imagen ${i+1} de ${files.length}…`;
+    try{
+      const r=_capFilasDe(await _capPedirIA(await _capLeerArchivo(files[i]), apiKey));
+      for(const f of r.filas) filas.push({...f,dup:_capDuplicado(cs,f,filas),vieja:f.fecha<cwSumarDias(hoy(),-CAP_DIAS_VIEJA)});
+      if(r.ilegibles) errores.push(`Imagen ${i+1}: ${r.ilegibles} fila(s) sin fecha o monto legible.`);
+      if(!r.filas.length&&!r.ilegibles) errores.push(`Imagen ${i+1}: no encontré días ni desafíos.`);
+    }catch(err){ errores.push(`Imagen ${i+1}: ${err.message}`); }
+    if(run!==_capRun) return; // cancelado
+  }
+  _capFilas=filas; _capPintar();
+  $('capErrores').innerHTML=errores.map(e=>`<p>${esc(e)}</p>`).join('');
+  $('capEstado').textContent=filas.length?'Revisá y confirmá lo que querés cargar.':'No hay nada para cargar.';
+  $('btnCapOk').disabled=!filas.length;
+}
+
+function _capConfirmar(){
+  const cs=_capCobro(); if(!cs||_capHecho) return;
+  _capHecho=true;
+  let cargadas=0;
+  for(const el of $('capFilas').querySelectorAll('.cap-fila')){
+    const f=_capFilas[Number(el.dataset.i)], chk=el.querySelector('.cap-chk'), nota=el.querySelector('.cap-nota');
+    const inpFecha=el.querySelector('.cap-fecha'), fecha=inpFecha?inpFecha.value:f.fecha;
+    chk.disabled=true; if(inpFecha) inpFecha.disabled=true;
+    if(!chk.checked){ nota.innerHTML='omitida'+(f.dup?' · '+f.dup:''); continue; }
+    const err=cwValidarEntrada(cs,fecha,f.monto);
+    if(err){ nota.textContent='✕ '+err; chk.checked=false; continue; }
+    cwNuevaEntrada(cs,fecha,f.monto,f.tipo);
+    if(f.idDesafio) cs.entradas[cs.entradas.length-1].idDesafio=f.idDesafio;
+    nota.textContent='✓ cargada'; cargadas++;
+  }
+  if(cargadas){ guardar(); render(); }
+  $('capEstado').textContent=`Entradas cargadas: ${cargadas}. Omitidas: ${_capFilas.length-cargadas}.`;
+  $('btnCapOk').hidden=true; $('btnCapCancel').textContent='Cerrar';
+}
+
+$('btnCaptura').onclick=()=>{
+  if(!_capCobro()) return alert(`Primero creá el cobro semanal '${CAP_COBRO}' en Cobros`);
+  if(!ls.get(APIKEY_K)){
+    alert('Configurá tu API key de Claude en la pestaña ⚙️ para leer capturas.');
+    abrirCfg('cfg-apikey',{foco:'cfgApiKey'}); return;
+  }
+  $('capFile').click();
+};
+$('capFile').onchange=()=>{
+  const files=[...$('capFile').files];
+  $('capFile').value='';
+  return _capProcesar(files);
+};
+$('btnCapOk').onclick=_capConfirmar;
+$('btnCapCancel').onclick=_capCerrar;
 
 // ═══════════════════════════════════════════════════════
 // CSV IMPORT / EXPORT

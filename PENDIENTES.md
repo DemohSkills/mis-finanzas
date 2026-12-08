@@ -85,3 +85,4 @@
 - Panel «⚙ Filtros» de Movimientos (categorías/subcategorías, períodos rápidos, rango de fechas; en `trabajo-nocturno`, sin publicar). Ver CLAUDE.md. Tests en `filtros-movimientos.spec.js`.
 
 - Reglas de categorización con subcategoría y subcategoría para ingresos (en `trabajo-nocturno`, sin publicar). Ver CLAUDE.md. Tests en `reglas-subcategoria.spec.js`. Suite: 1296 verdes.
+- Carga de días de «Meli Extra» desde capturas de pantalla (botón «+» sobre el micrófono; en `trabajo-nocturno`, sin publicar). Pendiente: probar con una captura y API key reales. Ver CLAUDE.md. Tests en `captura-meli.spec.js`.
