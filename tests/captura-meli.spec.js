@@ -10,6 +10,7 @@ const PNG = { name: 'captura.png', mimeType: 'image/png', buffer: Buffer.from('n
 
 const dia = (fecha_texto, monto, dia_semana = '') => ({ fecha_texto, dia_semana, monto });
 const RESPUESTA = {
+  tipo: 'meli',
   semana: 'Semana 30 al 06/dic',
   dias: [dia('05/dic', 40000, 'Sábado'), dia('06/dic', 85810, 'Domingo')],
   desafios: [{ id_desafio: '123456', monto: 10000 }],
@@ -94,7 +95,7 @@ test('varias imágenes: se acumulan, las repetidas se destildan y una que falla 
 
 test('una semana ya cobrada rechaza su fila con el motivo y carga las demás', async ({ page }) => {
   const cobrada = { desde: '2026-11-23', hasta: '2026-11-29', bruto: 1, neto: 1, retencion: 0, fechaCobro: '2026-12-02', movId: 'm1' };
-  await abrir(page, { cobros: [meli([], [cobrada])], respuestas: [{ semana: '', dias: [dia('29/nov', 5000), dia('06/dic', 7000)], desafios: [] }] });
+  await abrir(page, { cobros: [meli([], [cobrada])], respuestas: [{ tipo: 'meli', semana: '', dias: [dia('29/nov', 5000), dia('06/dic', 7000)], desafios: [] }] });
   await subir(page);
   await page.click('#btnCapOk');
   await expect(filas(page).nth(0)).toContainText('Esa semana ya está cobrada.');
@@ -103,7 +104,7 @@ test('una semana ya cobrada rechaza su fila con el motivo y carga las demás', a
 });
 
 test('el año se resuelve en código y las filas ilegibles se avisan', async ({ page }) => {
-  await abrir(page, { cobros: [meli()], respuestas: [{ semana: '', dias: [dia('Jueves 31/dic', '1.000,00'), dia('07/dic', 2000), dia('31/feb', 3000), dia('Total', 9999)], desafios: [] }] });
+  await abrir(page, { cobros: [meli()], respuestas: [{ tipo: 'meli', semana: '', dias: [dia('Jueves 31/dic', '1.000,00'), dia('07/dic', 2000), dia('31/feb', 3000), dia('Total', 9999)], desafios: [] }] });
   await subir(page);
   await expect(filas(page)).toHaveCount(2);
   await expect(page.locator('#capErrores')).toContainText('2 fila(s)');
@@ -115,7 +116,7 @@ test('el año se resuelve en código y las filas ilegibles se avisan', async ({ 
 });
 
 test('captura solo con desafíos de la semana en curso usa hoy como fecha, editable', async ({ page }) => {
-  await abrir(page, { cobros: [meli()], respuestas: [{ semana: 'Semana 7 al 13/dic', dias: [], desafios: [{ id_desafio: '9', monto: 500 }] }] });
+  await abrir(page, { cobros: [meli()], respuestas: [{ tipo: 'meli', semana: 'Semana 7 al 13/dic', dias: [], desafios: [{ id_desafio: '9', monto: 500 }] }] });
   await subir(page);
   await expect(page.locator('#capFilas .cap-fecha')).toHaveValue(HOY);
   await page.fill('#capFilas .cap-fecha', '2026-12-04');
@@ -131,19 +132,20 @@ test('cancelar no guarda nada', async ({ page }) => {
   expect(await entradas(page)).toHaveLength(1);
 });
 
-test('sin el cobro «Meli Extra» avisa y no crea nada', async ({ page }) => {
-  const { alertas, pedidos } = await abrir(page, { cobros: [] });
-  await page.click('#btnCaptura');
-  await expect.poll(() => alertas[0]).toBe("Primero creá el cobro semanal 'Meli Extra' en Cobros");
+test('sin el cobro «Meli Extra», su captura avisa y no crea nada', async ({ page }) => {
+  await abrir(page, { cobros: [] });
+  await subir(page);
+  await expect(page.locator('#capErrores')).toContainText("Primero creá el cobro semanal 'Meli Extra' en Cobros");
+  await expect(filas(page)).toHaveCount(0);
   expect(await page.evaluate(() => _getEstado().cobrosSemanales)).toEqual([]);
-  expect(pedidos).toHaveLength(0);
 });
 
-test('sin API key lleva a Configuración como el dictado', async ({ page }) => {
-  const { alertas } = await abrir(page, { apiKey: '' });
-  await page.click('#btnCaptura');
+test('sin API key, una imagen lleva a Configuración como el dictado', async ({ page }) => {
+  const { alertas, pedidos } = await abrir(page, { apiKey: '' });
+  await subir(page);
   await expect.poll(() => alertas.length).toBe(1);
   await expect(page.locator('#cfg-apikey')).toHaveAttribute('open', '');
+  expect(pedidos).toHaveLength(0);
 });
 
 test('el botón + está arriba del micrófono y la galería no queda forzada a la cámara', async ({ page }) => {
@@ -159,7 +161,7 @@ test('el botón + está arriba del micrófono y la galería no queda forzada a l
 
 test('un desafío distinto sin ID no se marca como duplicado y un día con otro monto lo avisa', async ({ page }) => {
   const manual = { id: 'e2', fecha: '2026-12-06', monto: 5000, tipo: 'desafio' };
-  await abrir(page, { cobros: [{ ...meli([YA, manual]), nombre: 'meli extra ' }], respuestas: [{ semana: '', dias: [dia('05/dic', 60000), dia('06/dic', 100)], desafios: [{ id_desafio: '7', monto: 10000 }] }] });
+  await abrir(page, { cobros: [{ ...meli([YA, manual]), nombre: 'meli extra ' }], respuestas: [{ tipo: 'meli', semana: '', dias: [dia('05/dic', 60000), dia('06/dic', 100)], desafios: [{ id_desafio: '7', monto: 10000 }] }] });
   await subir(page);
   await expect(filas(page).nth(0)).toContainText('se suma otra entrada');
   await expect(filas(page).nth(2).locator('.cap-chk')).toBeChecked();

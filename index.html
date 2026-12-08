@@ -554,6 +554,8 @@ body:has(.overlay:not([hidden])) #fabVoz{display:none;}
 .cap-inf input[type=date]{font:inherit;border:1px solid var(--border);border-radius:6px;padding:2px 6px;background:var(--bg);color:var(--text);max-width:100%;}
 .cap-nota{color:var(--warn);font-size:.75rem;}
 .cap-nota:empty{display:none;}
+.cap-inf input[type=text],.cap-inf select{font:inherit;border:1px solid var(--border);border-radius:6px;padding:2px 6px;background:var(--bg);color:var(--text);width:100%;min-width:0;}
+.cap-fila input.cap-monto{font:inherit;border:1px solid var(--border);border-radius:6px;padding:2px 6px;background:var(--bg);color:var(--text);width:6.5em;flex:0 0 auto;text-align:right;}
 .cap-errores{color:var(--danger);font-size:.8rem;}
 /* ── CSV / import-export ─────────────────────────────────────── */
 .csv-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
@@ -1918,15 +1920,15 @@ try{
 <div id="fabVoz">
   <div id="voiceConfirm" hidden></div>
   <div class="fab-voz-status" id="voiceStatus"></div>
-  <button type="button" class="fab-voz-btn fab-cap-btn" id="btnCaptura" aria-label="Cargar captura de Meli Extra">+</button>
+  <button type="button" class="fab-voz-btn fab-cap-btn" id="btnCaptura" aria-label="Cargar captura o resumen">+</button>
   <button type="button" class="fab-voz-btn" id="btnVoz" aria-label="Cargar por voz">🎙</button>
 </div>
 
 <!-- Sin atributo capture: en el celular forzaría la cámara y no dejaría elegir capturas de la galería -->
-<input type="file" id="capFile" accept="image/*" multiple hidden>
+<input type="file" id="capFile" accept="image/*,.xls,.xlsx,.pdf" multiple hidden>
 <div class="overlay" id="capModal" hidden>
   <div class="wiz-box" style="max-width:380px;">
-    <h2 style="margin:0 0 8px;font-size:1rem;">📷 Capturas · Meli Extra</h2>
+    <h2 id="capTitulo" style="margin:0 0 8px;font-size:1rem;">📷 Capturas</h2>
     <p id="capEstado" class="meta" role="status"></p>
     <div id="capErrores" class="cap-errores" role="alert"></div>
     <div id="capFilas"></div>
@@ -5502,20 +5504,41 @@ function mostrarConfirmVoz(monto, medio, desc, tipo='gasto', catIA='', opts={}){
 }
 
 // ═══════════════════════════════════════════════════════
-// CARGA DESDE CAPTURA (cobro semanal «Meli Extra»)
+// BOTÓN «+»: capturas (Meli Extra o resumen → borradores) y archivos de resumen
 // ═══════════════════════════════════════════════════════
 const CAP_COBRO='Meli Extra';
 const CAP_MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const CAP_TIPOS_IMG=['image/jpeg','image/png','image/webp','image/gif'];
 const CAP_MAX_B64=5*1024*1024;
 const CAP_DIAS_VIEJA=60; // más antigua que esto: probable mala lectura, queda destildada
-const CAP_PROMPT=`Es una captura de la app de envíos con las ganancias de una semana. Extraé:
+const CAP_MEDIOS={santander:'Banco Santander',mp:'Mercado Pago',visa:'Visa Santander'};
+const CAP_ERR_ARCHIVO='No reconozco este archivo. ¿Es un resumen de Santander, Mercado Pago o Visa?';
+const CAP_ERR_IMAGEN='no reconozco esta imagen. ¿Es de Meli Extra, Santander, Mercado Pago o Visa?';
+const _capPrompt=()=>`Primero identificá qué es esta captura y ponelo en "tipo":
+- "meli": app de envíos con las ganancias de una semana (filas por día y "Desafíos alcanzados").
+- "santander": movimientos de la cuenta del Banco Santander.
+- "mp": actividad o movimientos de Mercado Pago.
+- "visa": consumos de la tarjeta Visa de Santander.
+- "no_reconocido": cualquier otra cosa (otro banco, otra tarjeta como Mastercard, un ticket) o si no estás seguro. No adivines.
+
+Si es "meli", extraé:
 - "semana": el texto del encabezado "Semana ... al ..." (cadena vacía si no se ve).
 - "dias": una entrada por cada fila de día (ej. "Domingo 06/dic   $ 85.810,00"): "fecha_texto" tal cual aparece ("06/dic", sin agregar año), "dia_semana" y "monto".
 - "desafios": una entrada por cada tarjeta de "Desafíos alcanzados": "id_desafio" (el número que sigue a "ID") y "monto".
-NO incluyas "Total acumulado" como día ni como desafío. No inventes filas.
-Los montos van como número, sin separador de miles y con punto decimal (85810.00).
-Respondé SOLO con JSON válido: {"semana":"","dias":[{"fecha_texto":"","dia_semana":"","monto":0}],"desafios":[{"id_desafio":"","monto":0}]}`;
+NO incluyas "Total acumulado" como día ni como desafío.
+
+Si es "santander", "mp" o "visa", extraé "movimientos", uno por cada movimiento visible (sin saldos ni totales):
+- "fecha_texto": la fecha tal cual aparece (también "Hoy" o "Ayer"); si el movimiento está bajo un encabezado de fecha, usá esa.
+- "descripcion": el comercio o concepto.
+- "monto": negativo si es un gasto (compra, pago, débito, transferencia enviada) y positivo si es un ingreso; mirá el signo y el color. En la tarjeta las compras son gastos. Si no es claro, negativo.
+- "cuota": solo si es una compra en cuotas, "n/m" (ej. "1/6"); si no, cadena vacía.
+- "categoria": la más probable, exactamente una de: ${getCats().join(', ')}.
+
+No inventes filas. Los montos van como número, sin separador de miles y con punto decimal (85810.00).
+Respondé SOLO con JSON válido, con los campos que correspondan al tipo:
+{"tipo":"meli","semana":"","dias":[{"fecha_texto":"","dia_semana":"","monto":0}],"desafios":[{"id_desafio":"","monto":0}]}
+{"tipo":"santander","movimientos":[{"fecha_texto":"","descripcion":"","monto":0,"cuota":"","categoria":""}]}
+{"tipo":"no_reconocido"}`;
 
 let _capRun=0, _capFilas=[], _capHecho=false;
 const _capCobro=()=>(estado.cobrosSemanales||[]).find(c=>_normVoz(c.nombre).trim()===_normVoz(CAP_COBRO));
@@ -5563,9 +5586,9 @@ async function _capPedirIA(img, apiKey){
   const res=await fetch('https://api.anthropic.com/v1/messages',{
     method:'POST',
     headers:{'x-api-key':apiKey,'anthropic-version':'2023-06-01','content-type':'application/json','anthropic-dangerous-direct-browser-access':'true'},
-    body:JSON.stringify({model:'claude-haiku-4-5',max_tokens:2000,messages:[{role:'user',content:[
+    body:JSON.stringify({model:'claude-haiku-4-5',max_tokens:4000,messages:[{role:'user',content:[
       {type:'image',source:{type:'base64',...img}},
-      {type:'text',text:CAP_PROMPT},
+      {type:'text',text:_capPrompt()},
     ]}]}),
   });
   if(!res.ok) throw new Error('API error '+res.status);
@@ -5604,8 +5627,57 @@ function _capDuplicado(cs, f, previas){
   return previas.some(igual)?'repetida en las capturas':'';
 }
 
+// Fecha de un movimiento: "Hoy"/"Ayer", con año explícito, o día y mes ("05/12", "5 dic", "5 de diciembre"). null si no se lee.
+function _capFechaMov(texto){
+  const t=_normVoz(texto).replace(/-/g,'/');
+  if(/\bhoy\b/.test(t)) return hoy();
+  if(/\bayer\b/.test(t)) return cwSumarDias(hoy(),-1);
+  const m=t.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4}|\d{2})\b/);
+  if(m){ const f=_capIso(Number(m[3].length===2?'20'+m[3]:m[3]),{mes:Number(m[2]),dia:Number(m[1])}); return f&&f<=hoy()?f:null; }
+  const dmTxt=t.replace(/(\d{1,2})\s+(?:de\s+)?(?=[a-z]{3})/,'$1/');
+  const anio=t.match(/\b20\d{2}\b/), dm=anio&&_capDiaMes(dmTxt);
+  if(dm){ const f=_capIso(Number(anio[0]),dm); return f&&f<=hoy()?f:null; }
+  return _capFecha(dmTxt);
+}
+// Respuesta de la IA de un resumen → filas {tipo:'mov',…} + cantidad de filas ilegibles. Solo van a borradores.
+function _capMovsDe(r, medio){
+  const filas=[]; let ilegibles=0;
+  const cats=getCats();
+  for(const d of Array.isArray(r.movimientos)?r.movimientos:[]){
+    const monto=_montoVoz(String(d?.monto??'').replace(/[^\d.,]/g,''));
+    if(!(monto>0)){ ilegibles++; continue; }
+    const fecha=_capFechaMov(d.fecha_texto);
+    const cat=cats.find(c=>_normVoz(c)===_normVoz(d.categoria))||(cats.includes('Otros/Varios')?'Otros/Varios':cats[0]);
+    filas.push({tipo:'mov',medio,monto,fecha:fecha||hoy(),sinFecha:!fecha,categoria:cat,
+      desc:String(d.descripcion??'').trim().slice(0,120),ingreso:!String(d.monto).includes('-'),
+      enCuotas:Number(String(d.cuota??'').split('/')[1])>1});
+  }
+  return {filas,ilegibles};
+}
+// Motivo para dejar destildado un movimiento. Dos iguales en la misma imagen son compras distintas.
+function _capDupMov(f, previas, img){
+  const igual=x=>x.medio===f.medio&&x.fecha===f.fecha&&Math.abs(x.monto-f.monto)<0.01;
+  if(f.ingreso) return 'parece un ingreso: los borradores son de gastos';
+  if(f.sinFecha) return 'no pude leer la fecha: revisala';
+  if(f.enCuotas) return 'compra en cuotas: anotala a mano con el total para que cruce';
+  if((estado.borradores||[]).some(igual)) return 'ya hay un borrador igual';
+  if(estado.gastos.some(g=>g.tipo==='gasto'&&igual(g))) return 'ya está cargado';
+  return previas.some(x=>x.tipo==='mov'&&x.img!==img&&igual(x))?'repetida en las capturas':'';
+}
+const _capMontoTxt=n=>n.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false});
+function _capFilaMovHtml(f,i){
+  return `<div class="cap-fila" data-i="${i}">
+    <input type="checkbox" class="cap-chk" aria-label="Anotar como borrador" ${f.dup||f.vieja?'':'checked'}>
+    <span class="cap-inf"><span>${esc(f.medio)} · Borrador</span>
+      <input type="date" class="cap-fecha" aria-label="Fecha" value="${f.fecha}" max="${hoy()}">
+      <input type="text" class="cap-desc" aria-label="Descripción" maxlength="120" value="${esc(f.desc)}">
+      <select class="cap-cat" aria-label="Categoría">${getCats().map(c=>`<option${c===f.categoria?' selected':''}>${esc(c)}</option>`).join('')}</select>
+      <span class="cap-nota">${f.dup||(f.vieja?'fecha antigua: revisala':'')}</span></span>
+    <input type="text" inputmode="decimal" class="cap-monto" aria-label="Monto" value="${_capMontoTxt(f.monto)}"></div>`;
+}
+
 function _capPintar(){
-  $('capFilas').innerHTML=_capFilas.map((f,i)=>`<div class="cap-fila" data-i="${i}">
+  $('capFilas').innerHTML=_capFilas.map((f,i)=>f.tipo==='mov'?_capFilaMovHtml(f,i):`<div class="cap-fila" data-i="${i}">
     <input type="checkbox" class="cap-chk" aria-label="Cargar esta fila" ${f.dup||f.vieja?'':'checked'}>
     <span class="cap-inf">${f.tipo==='desafio'
       ?`<span>🏆 Desafío${f.idDesafio?' · ID '+esc(f.idDesafio):''}</span><input type="date" class="cap-fecha" aria-label="Fecha del desafío" value="${f.fecha}" max="${hoy()}">`
@@ -5614,61 +5686,115 @@ function _capPintar(){
 }
 const _capCerrar=()=>{ _capRun++; _capFilas=[]; $('capModal').setAttribute('hidden',''); };
 
-async function _capProcesar(files){
-  const cs=_capCobro(), apiKey=ls.get(APIKEY_K); if(!cs||!apiKey||!files.length) return;
-  const run=++_capRun, errores=[], filas=[];
+function _capAbrir(estadoTxt){
   _capHecho=false; _capFilas=[];
-  $('capFilas').innerHTML=''; $('capErrores').textContent='';
+  $('capTitulo').textContent='📷 Capturas';
+  $('capFilas').innerHTML=''; $('capErrores').textContent=''; $('capEstado').textContent=estadoTxt;
   $('btnCapOk').hidden=false; $('btnCapOk').disabled=true; $('btnCapCancel').textContent='Cancelar';
   $('capModal').removeAttribute('hidden');
+  return ++_capRun;
+}
+function _capFallo(msg){
+  $('capEstado').textContent='No se cargó nada.';
+  $('capErrores').innerHTML=`<p>${esc(msg)}</p>`;
+}
+
+async function _capArchivo(file){
+  const run=_capAbrir('Leyendo archivo…');
+  $('capTitulo').textContent='📄 Resumen';
+  try{
+    const det=await _impDetectarArchivo(file);
+    if(run!==_capRun) return; // cancelado
+    if(!det) return _capFallo(CAP_ERR_ARCHIVO);
+    _capCerrar();
+    det.abrir();
+    try{ det.procesar(); }catch(err){ $(det.status).textContent=`❌ ${err.message}`; }
+  }catch(err){
+    if(run===_capRun) _capFallo(`No pude leer el archivo: ${err.message}`);
+  }
+}
+
+async function _capProcesar(files){
+  const apiKey=ls.get(APIKEY_K); if(!files.length) return;
+  if(!apiKey){
+    alert('Configurá tu API key de Claude en la pestaña ⚙️ para leer capturas.');
+    abrirCfg('cfg-apikey',{foco:'cfgApiKey'}); return;
+  }
+  const errores=[], filas=[];
+  const run=_capAbrir('');
   for(let i=0;i<files.length;i++){
     $('capEstado').textContent=`Leyendo imagen ${i+1} de ${files.length}…`;
+    const n=`Imagen ${i+1}`;
     try{
-      const r=_capFilasDe(await _capPedirIA(await _capLeerArchivo(files[i]), apiKey));
-      for(const f of r.filas) filas.push({...f,dup:_capDuplicado(cs,f,filas),vieja:f.fecha<cwSumarDias(hoy(),-CAP_DIAS_VIEJA)});
-      if(r.ilegibles) errores.push(`Imagen ${i+1}: ${r.ilegibles} fila(s) sin fecha o monto legible.`);
-      if(!r.filas.length&&!r.ilegibles) errores.push(`Imagen ${i+1}: no encontré días ni desafíos.`);
-    }catch(err){ errores.push(`Imagen ${i+1}: ${err.message}`); }
+      const resp=await _capPedirIA(await _capLeerArchivo(files[i]), apiKey);
+      const medio=Object.hasOwn(CAP_MEDIOS,resp.tipo)?CAP_MEDIOS[resp.tipo]:undefined, cs=_capCobro();
+      if(resp.tipo!=='meli'&&!medio) errores.push(`${n}: ${CAP_ERR_IMAGEN}`);
+      else if(!medio&&!cs) errores.push(`${n}: Primero creá el cobro semanal '${CAP_COBRO}' en Cobros`);
+      else{
+        const r=medio?_capMovsDe(resp,medio):_capFilasDe(resp);
+        for(const f of r.filas) filas.push({...f,img:i,dup:medio?_capDupMov(f,filas,i):_capDuplicado(cs,f,filas.filter(x=>x.tipo!=='mov')),vieja:f.fecha<cwSumarDias(hoy(),-CAP_DIAS_VIEJA)});
+        if(r.ilegibles) errores.push(`${n}: ${r.ilegibles} fila(s) sin fecha o monto legible.`);
+        if(!r.filas.length&&!r.ilegibles) errores.push(`${n}: no encontré ${medio?'movimientos':'días ni desafíos'}.`);
+      }
+    }catch(err){ errores.push(`${n}: ${err.message}`); }
     if(run!==_capRun) return; // cancelado
   }
   _capFilas=filas; _capPintar();
+  const hayMov=filas.some(f=>f.tipo==='mov'), hayMeli=filas.some(f=>f.tipo!=='mov');
+  $('capTitulo').textContent='📷 Capturas'+(hayMov&&!hayMeli?' · Borradores':hayMeli&&!hayMov?' · Meli Extra':'');
   $('capErrores').innerHTML=errores.map(e=>`<p>${esc(e)}</p>`).join('');
   $('capEstado').textContent=filas.length?'Revisá y confirmá lo que querés cargar.':'No hay nada para cargar.';
   $('btnCapOk').disabled=!filas.length;
 }
 
+// Guarda una fila de resumen como borrador (no toca gastos ni saldos). Devuelve el motivo si no se puede.
+function _capGuardarBorrador(el, medio){
+  const fecha=el.querySelector('.cap-fecha').value, monto=parseMonto(el.querySelector('.cap-monto').value);
+  if(!(monto>0)) return 'Ingresá un monto mayor a 0.';
+  if(!fecha||fecha>hoy()) return 'Revisá la fecha.';
+  estado.borradores||=[];
+  estado.borradores.push({id:nuevoId(),creado:Date.now(),fecha,monto:Math.round(monto*100)/100,medio,
+    categoria:el.querySelector('.cap-cat').value,nota:el.querySelector('.cap-desc').value.trim().slice(0,120)});
+  return '';
+}
+
 function _capConfirmar(){
-  const cs=_capCobro(); if(!cs||_capHecho) return;
+  if(_capHecho) return;
   _capHecho=true;
-  let cargadas=0;
+  const cs=_capCobro();
+  let entradas=0, borradores=0;
   for(const el of $('capFilas').querySelectorAll('.cap-fila')){
     const f=_capFilas[Number(el.dataset.i)], chk=el.querySelector('.cap-chk'), nota=el.querySelector('.cap-nota');
     const inpFecha=el.querySelector('.cap-fecha'), fecha=inpFecha?inpFecha.value:f.fecha;
-    chk.disabled=true; if(inpFecha) inpFecha.disabled=true;
+    el.querySelectorAll('input,select').forEach(x=>x.disabled=true);
     if(!chk.checked){ nota.innerHTML='omitida'+(f.dup?' · '+f.dup:''); continue; }
-    const err=cwValidarEntrada(cs,fecha,f.monto);
+    const esMov=f.tipo==='mov';
+    const err=esMov?_capGuardarBorrador(el,f.medio):cs?cwValidarEntrada(cs,fecha,f.monto):`Falta el cobro semanal '${CAP_COBRO}'.`;
     if(err){ nota.textContent='✕ '+err; chk.checked=false; continue; }
+    if(esMov){ borradores++; nota.textContent='✓ anotado'; continue; }
     cwNuevaEntrada(cs,fecha,f.monto,f.tipo);
     if(f.idDesafio) cs.entradas[cs.entradas.length-1].idDesafio=f.idDesafio;
-    nota.textContent='✓ cargada'; cargadas++;
+    nota.textContent='✓ cargada'; entradas++;
   }
-  if(cargadas){ guardar(); render(); }
-  $('capEstado').textContent=`Entradas cargadas: ${cargadas}. Omitidas: ${_capFilas.length-cargadas}.`;
+  if(entradas||borradores){ guardar(); render(); renderBorradores(); }
+  const partes=[];
+  if(_capFilas.some(f=>f.tipo!=='mov')) partes.push(`Entradas cargadas: ${entradas}.`);
+  if(_capFilas.some(f=>f.tipo==='mov')) partes.push(`Borradores anotados: ${borradores}.`);
+  $('capEstado').textContent=[...partes,`Omitidas: ${_capFilas.length-entradas-borradores}.`].join(' ');
   $('btnCapOk').hidden=true; $('btnCapCancel').textContent='Cerrar';
 }
 
-$('btnCaptura').onclick=()=>{
-  if(!_capCobro()) return alert(`Primero creá el cobro semanal '${CAP_COBRO}' en Cobros`);
-  if(!ls.get(APIKEY_K)){
-    alert('Configurá tu API key de Claude en la pestaña ⚙️ para leer capturas.');
-    abrirCfg('cfg-apikey',{foco:'cfgApiKey'}); return;
-  }
-  $('capFile').click();
-};
+$('btnCaptura').onclick=()=>$('capFile').click();
 $('capFile').onchange=()=>{
   const files=[...$('capFile').files];
   $('capFile').value='';
-  return _capProcesar(files);
+  if(!files.length) return;
+  // Se decide por extensión (Android a veces no informa el tipo); el resto debe ser imagen
+  const resumenes=files.filter(f=>/\.(xlsx?|pdf)$/i.test(f.name));
+  if(!resumenes.length && files.every(f=>f.type.startsWith('image/'))) return _capProcesar(files);
+  if(resumenes.length===1 && files.length===1) return _capArchivo(files[0]);
+  _capAbrir('');
+  _capFallo(resumenes.length&&files.length>1?'Elegí un solo archivo de resumen por vez, sin otros archivos.':CAP_ERR_ARCHIVO);
 };
 $('btnCapOk').onclick=_capConfirmar;
 $('btnCapCancel').onclick=_capCerrar;
@@ -9206,6 +9332,88 @@ function _deshacerUltimaImpMC() {
   alert('Importación de Mastercard MP deshecha correctamente.');
 }
 
+// ── Archivo ya leído → vista previa (lo usan Configuración y el botón «+») ──
+const _PDF_MP_RE = /RESUMEN DE CUENTA EN PESOS/i;
+const _PDF_MC_RE = /DETALLE DE MOVIMIENTOS/i;   // MP también lo trae: probar MP primero
+const _textoPDF = lineas => lineas.map(l => l.text).join(' ');
+const _hojaSantander = wb => wb.SheetNames.find(n => n.toLowerCase().includes('ultimos')) || wb.SheetNames[0];
+const _filasHoja = (XLSX, wb, nombre) => XLSX.utils.sheet_to_json(wb.Sheets[nombre], { header: 1, raw: false, defval: '' });
+
+function _impProcesarBanco(medio, parsed, categorizar) {
+  _impMedio = medio;
+  _impAgrupar = true; _impHistHasta = '';
+  _impCandidatos = parsed.map(f => {
+    const catInfo = categorizar(f.desc, f.monto);
+    return { ...f, catInfo, refs: f.ref ? [f.ref] : [], yaExiste: false,
+      soloHistorial: false, paraRevisar: catInfo.paraRevisar,
+      _revisar_sel: catInfo.revisar_opciones ? catInfo.revisar_opciones[0][0] : null,
+      _recordar: false, _recordarTexto: f.concepto.slice(0, 40) };
+  });
+  _impSaldoFinal = parsed[parsed.length-1].saldo;
+  _impFechaFinal = parsed[parsed.length-1].fecha;
+  _impIncluirOmitidas = false;
+  const conc = (estado.importaciones||{})[_impMedio]?.hasta;
+  if (conc) {
+    _impOmitidas = _impCandidatos.filter(c => c.fecha <= conc);
+    _impCandidatos = _impCandidatos.filter(c => c.fecha > conc);
+  } else { _impOmitidas = []; }
+  _deduplicarImp(_impCandidatos, _impMedio);
+  _impCandidatos = _agruparRuidoImp(_impCandidatos, _impAgrupar);
+  _deduplicarImp(_impCandidatos, _impMedio);
+  _cruzarBorradores(_impCandidatos, _impMedio);
+  _impSaldoInfo = _verifSaldo(_impMedio, _impFechaFinal, _impSaldoFinal, _impCandidatos);
+  _renderImpPreview();
+}
+
+function _impProcesarMP(lineas) {
+  if (!_PDF_MP_RE.test(_textoPDF(lineas)))
+    throw new Error('El PDF no es un resumen de Mercado Pago (no se encontró "RESUMEN DE CUENTA EN PESOS").');
+  const parsed = parseMercadoPago(lineas);
+  if (!parsed.length) throw new Error('No se encontraron movimientos en el PDF.');
+  _impProcesarBanco('Mercado Pago', parsed, _categorizarMP);
+}
+
+function _impProcesarSantander(XLSX, wb) {
+  const hoja = _hojaSantander(wb);
+  if (!hoja) throw new Error('No se encontró la hoja de movimientos.');
+  _impProcesarBanco('Banco Santander', parseSantander(_filasHoja(XLSX, wb, hoja)), _categorizarSant);
+}
+
+function _impProcesarVisa(XLSX, wb) {
+  _renderVisaPreview(parseVisaXlsx(_filasHoja(XLSX, wb, wb.SheetNames[0])));
+}
+
+function _impProcesarMc(lineas) {
+  if (!_PDF_MC_RE.test(_textoPDF(lineas)))
+    throw new Error('El PDF no parece un resumen de Mastercard MP (no se encontró "DETALLE DE MOVIMIENTOS").');
+  const data = parseMastercardMP(lineas);
+  if (!data.movs.length && !data.impuestos.length) throw new Error('No se encontraron movimientos en el PDF.');
+  _renderMcPreview(data);
+}
+
+// Mira el contenido (la extensión no alcanza) y devuelve cómo abrir su vista previa; null si no se reconoce.
+async function _impDetectarArchivo(file) {
+  const ab = () => file.arrayBuffer();
+  if (/\.pdf$/i.test(file.name)) {
+    const pdfjsLib = await _cargarPDFJS();
+    const lineas = await _extraerLineasPDF(await pdfjsLib.getDocument({ data: await ab() }).promise);
+    const texto = _textoPDF(lineas);
+    if (_PDF_MP_RE.test(texto)) return { abrir: abrirImportModal, status: 'impStatus', procesar: () => _impProcesarMP(lineas) };
+    if (_PDF_MC_RE.test(texto)) return { abrir: abrirImportMCModal, status: 'impMcStatus', procesar: () => _impProcesarMc(lineas) };
+    return null;
+  }
+  const XLSX = await _cargarSheetJS();
+  const wb = XLSX.read(await ab(), { type: 'array' });
+  if (!wb.SheetNames.length) return null;
+  const col = (nombre, i) => _filasHoja(XLSX, wb, nombre).map(f => String(f?.[i] ?? '').trim());
+  if (col(_hojaSantander(wb), 2).some(c => c.toLowerCase() === 'sucursal origen'))
+    return { abrir: abrirImportModal, status: 'impStatus', procesar: () => _impProcesarSantander(XLSX, wb) };
+  const colA = col(wb.SheetNames[0], 0);
+  if (colA.some(c => /fecha de cierre/i.test(c)) && colA.some(c => /visa/i.test(c)))
+    return { abrir: abrirImportVisaModal, status: 'impVisaStatus', procesar: () => _impProcesarVisa(XLSX, wb) };
+  return null;
+}
+
 function abrirImportMCModal() {
   $("impModalTitulo").textContent = "📥 Importar Mastercard MP (PDF)";
   const body = $('impModalBody');
@@ -9228,12 +9436,8 @@ function abrirImportMCModal() {
       const ab = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
       const lineas = await _extraerLineasPDF(pdf);
-      if (!/DETALLE DE MOVIMIENTOS/i.test(lineas.map(l => l.text).join(' ')))
-        throw new Error('El PDF no parece un resumen de Mastercard MP (no se encontró "DETALLE DE MOVIMIENTOS").');
-      const data = parseMastercardMP(lineas);
-      if (!data.movs.length && !data.impuestos.length) throw new Error('No se encontraron movimientos en el PDF.');
       st.textContent = '';
-      _renderMcPreview(data);
+      _impProcesarMc(lineas);
     } catch (err) { st.textContent = `❌ ${err.message}`; }
     fileEl.value = '';
   };
@@ -9262,11 +9466,8 @@ function abrirImportVisaModal() {
     try {
       const ab = await file.arrayBuffer();
       const wb = XLSX.read(ab, { type: 'array' });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const filas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
-      const data = parseVisaXlsx(filas);
       st.textContent = '';
-      _renderVisaPreview(data);
+      _impProcesarVisa(XLSX, wb);
     } catch (err) { st.textContent = `❌ ${err.message}`; }
     fileEl.value = '';
   };
@@ -9328,34 +9529,7 @@ function abrirImportModal() {
         const ab = await file.arrayBuffer();
         const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
         const lineas = await _extraerLineasPDF(pdf);
-        const fullText = lineas.map(l => l.text).join(' ');
-        if (!/RESUMEN DE CUENTA EN PESOS/i.test(fullText))
-          throw new Error('El PDF no es un resumen de Mercado Pago (no se encontró "RESUMEN DE CUENTA EN PESOS").');
-        const parsed = parseMercadoPago(lineas);
-        if (!parsed.length) throw new Error('No se encontraron movimientos en el PDF.');
-        _impMedio = 'Mercado Pago';
-        _impAgrupar = true; _impHistHasta = '';
-        _impCandidatos = parsed.map(f => {
-          const catInfo = _categorizarMP(f.desc, f.monto);
-          return { ...f, catInfo, refs: f.ref ? [f.ref] : [], yaExiste: false,
-            soloHistorial: false, paraRevisar: catInfo.paraRevisar,
-            _revisar_sel: catInfo.revisar_opciones ? catInfo.revisar_opciones[0][0] : null,
-            _recordar: false, _recordarTexto: f.concepto.slice(0, 40) };
-        });
-        _impSaldoFinal = parsed[parsed.length-1].saldo;
-        _impFechaFinal = parsed[parsed.length-1].fecha;
-        _impIncluirOmitidas = false;
-        const concMP = (estado.importaciones||{})[_impMedio]?.hasta;
-        if (concMP) {
-          _impOmitidas = _impCandidatos.filter(c => c.fecha <= concMP);
-          _impCandidatos = _impCandidatos.filter(c => c.fecha > concMP);
-        } else { _impOmitidas = []; }
-        _deduplicarImp(_impCandidatos, _impMedio);
-        _impCandidatos = _agruparRuidoImp(_impCandidatos, _impAgrupar);
-        _deduplicarImp(_impCandidatos, _impMedio);
-        _cruzarBorradores(_impCandidatos, _impMedio);
-        _impSaldoInfo = _verifSaldo(_impMedio, _impFechaFinal, _impSaldoFinal, _impCandidatos);
-        _renderImpPreview();
+        _impProcesarMP(lineas);
       } catch (err) { st.textContent = `❌ ${err.message}`; }
     } else {
       st.textContent = 'Cargando SheetJS…';
@@ -9366,34 +9540,7 @@ function abrirImportModal() {
       try {
         const ab = await file.arrayBuffer();
         const wb = XLSX.read(ab, { type: 'array' });
-        const sheetName = wb.SheetNames.find(n => n.toLowerCase().includes('ultimos')) || wb.SheetNames[0];
-        if (!sheetName) throw new Error('No se encontró la hoja de movimientos.');
-        const ws = wb.Sheets[sheetName];
-        const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
-        const parsed = parseSantander(aoa);
-        _impMedio = 'Banco Santander';
-        _impAgrupar = true; _impHistHasta = '';
-        _impCandidatos = parsed.map(f => {
-          const catInfo = _categorizarSant(f.desc, f.monto);
-          return { ...f, catInfo, refs: f.ref ? [f.ref] : [], yaExiste: false,
-            soloHistorial: false, paraRevisar: catInfo.paraRevisar,
-            _revisar_sel: catInfo.revisar_opciones ? catInfo.revisar_opciones[0][0] : null,
-            _recordar: false, _recordarTexto: f.concepto.slice(0, 40) };
-        });
-        _impSaldoFinal = parsed[parsed.length-1].saldo;
-        _impFechaFinal = parsed[parsed.length-1].fecha;
-        _impIncluirOmitidas = false;
-        const concS = (estado.importaciones||{})[_impMedio]?.hasta;
-        if (concS) {
-          _impOmitidas = _impCandidatos.filter(c => c.fecha <= concS);
-          _impCandidatos = _impCandidatos.filter(c => c.fecha > concS);
-        } else { _impOmitidas = []; }
-        _deduplicarImp(_impCandidatos, _impMedio);
-        _impCandidatos = _agruparRuidoImp(_impCandidatos, _impAgrupar);
-        _deduplicarImp(_impCandidatos, _impMedio);
-        _cruzarBorradores(_impCandidatos, _impMedio);
-        _impSaldoInfo = _verifSaldo(_impMedio, _impFechaFinal, _impSaldoFinal, _impCandidatos);
-        _renderImpPreview();
+        _impProcesarSantander(XLSX, wb);
       } catch (err) { st.textContent = `❌ ${err.message}`; }
     }
     fileEl.value = '';
