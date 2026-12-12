@@ -1,6 +1,6 @@
 // @ts-check
 // Estados de los USD del resumen de la Visa: falta comprar / comprados / pagados
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 const { buildVisaAoa } = require('./_visa-aoa');
 

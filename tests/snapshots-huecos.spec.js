@@ -1,5 +1,5 @@
 // Relleno de huecos del historial de patrimonio: snapshots estimados (estimado:true) para los días sin abrir la app
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').split(path.sep).join('/');

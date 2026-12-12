@@ -1,5 +1,5 @@
 // Cobro semanal: las ✕ de semanas cobradas / semanas anteriores / Sumar son compactas (22 px) con área tocable >= 36 px
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');
 const PIN = '1234';

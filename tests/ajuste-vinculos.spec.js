@@ -1,5 +1,5 @@
 // Tests para botón ± Ajustar en solapa Vínculos Comerciales
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

@@ -2,7 +2,7 @@
  * Importador de Mercado Pago: las reservas son transferencias MP <-> Reservas MP.
  * Datos FICTICIOS; las líneas se arman como las de un PDF (mismo mecanismo que importar-mp.spec.js).
  */
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

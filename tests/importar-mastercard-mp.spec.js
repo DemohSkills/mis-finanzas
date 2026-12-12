@@ -2,7 +2,7 @@
 // Importador del resumen de Mastercard MP (PDF). Datos 100 % ficticios.
 // Se prueba el parser con líneas de texto sintéticas (la misma estructura que deja _extraerLineasPDF)
 // y el resto del flujo cargando el resultado en la vista previa.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

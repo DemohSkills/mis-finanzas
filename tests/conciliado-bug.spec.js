@@ -2,7 +2,7 @@
  * Tests Tarea 2: bug "Conciliado hasta" — al marcar un banco no se pierde la fecha del otro.
  */
 // @ts-check
-const { test, expect, chromium } = require('@playwright/test');
+const { test, expect, chromium } = require('./_fixtures');
 const path = require('path');
 
 const FILE_URL = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

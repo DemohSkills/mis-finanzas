@@ -1,5 +1,5 @@
 // Informe: incluye lo que «te debe» el cobro semanal y su total de activos coincide con Patrimonio
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').split(path.sep).join('/');
 const estado = {

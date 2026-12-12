@@ -1,6 +1,6 @@
 // @ts-check
 // Editar un borrador ya guardado desde el mismo formulario. Datos ficticios.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 const { buildVisaAoa } = require('./_visa-aoa');
 

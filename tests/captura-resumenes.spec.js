@@ -1,7 +1,7 @@
 // @ts-check
 // El botón «+» también reconoce archivos y fotos de resúmenes. Sin API ni CDN reales: se simulan
 // la respuesta de la IA, SheetJS y pdf.js. Datos ficticios.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 const { buildVisaAoa } = require('./_visa-aoa');
 

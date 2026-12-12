@@ -4104,6 +4104,7 @@ function initApp() {
   wireEvents();
   verificarAvisoBackup();
   evaluarAvisosUsd();
+  programarPreguntaDia();
 }
 
 // ═══════════════════════════════════════════════════════
@@ -6193,6 +6194,77 @@ function evaluarAvisosUsd(){
   }catch(e){}
 }
 setInterval(evaluarAvisosUsd,60000);
+
+// ═══════════════════════════════════════════════════════
+// PREGUNTA DEL DÍA — «¿Gastaste algo hoy?»
+// ═══════════════════════════════════════════════════════
+const PREGUNTA_DIA_K='finanzas-v1-pregunta-dia';
+const PREGUNTA_DIA_FILAS=5;
+const PREGUNTA_DIA_ESPERA_MS=300;
+let _pregDiaTimer=null;
+
+// Se llama al abrir la app. Si hay otra ventana (USD, un modal) espera a que se cierre: nunca dos juntas.
+function programarPreguntaDia(){
+  if(_pregDiaTimer||ls.get(PREGUNTA_DIA_K)===hoy()) return;
+  if(_intentarPreguntaDia()) return;
+  _pregDiaTimer=setInterval(()=>{
+    if(_intentarPreguntaDia()){ clearInterval(_pregDiaTimer); _pregDiaTimer=null; }
+  },PREGUNTA_DIA_ESPERA_MS);
+}
+function _intentarPreguntaDia(){
+  if(document.querySelector('.overlay:not([hidden])')) return false;
+  if($('btnVoz').classList.contains('listening')||!$('voiceConfirm').hidden) return false;
+  _mostrarPreguntaDia();
+  return true;
+}
+function _preguntaDiaMovsHtml(){
+  const movs=estado.gastos.filter(g=>g.fecha===hoy()&&!g.soloHistorial).sort((a,b)=>(b.creado||0)-(a.creado||0));
+  if(!movs.length) return '<p class="desc" style="margin:0;">Todavía no cargaste nada hoy</p>';
+  const filas=movs.slice(0,PREGUNTA_DIA_FILAS).map(g=>`<div class="pd-fila" style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-size:.88rem;">
+      <span style="min-width:0;overflow-wrap:anywhere;">${esc(g.descripcion||g.categoria)} · ${esc(g.medio)}</span>
+      <span style="white-space:nowrap;">${g.tipo==='ingreso'?'+':'−'}${fmtV(g.monto)}</span></div>`).join('');
+  const resto=movs.length-PREGUNTA_DIA_FILAS;
+  return filas+(resto>0?`<p class="desc pd-mas" style="margin:6px 0 0;">y ${resto} más</p>`:'');
+}
+function _cerrarPreguntaDia(){ document.getElementById('overlayPreguntaDia')?.remove(); }
+function _responderPreguntaDia(accion){
+  ls.set(PREGUNTA_DIA_K,hoy());
+  _cerrarPreguntaDia();
+  if(accion) accion();
+}
+function _preguntaCargarAMano(){
+  mostrarVista('gastos');
+  resetForm();
+  $('tipo').dispatchEvent(new Event('change'));
+  $('det-form').open=true;
+  $('form').scrollIntoView({block:'center'});
+}
+function _mostrarPreguntaDia(){
+  const ov=document.createElement('div');
+  ov.className='overlay'; ov.id='overlayPreguntaDia';
+  ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); ov.setAttribute('aria-labelledby','pdTitulo');
+  ov.innerHTML=`<div class="wiz-box" style="max-width:380px;text-align:center;">
+    <div style="display:flex;justify-content:flex-end;"><button type="button" class="mini" id="pdDespues">✕ Más tarde</button></div>
+    <h2 id="pdTitulo" style="margin:8px 0 14px;font-size:1.1rem;">¿Gastaste algo hoy?</h2>
+    <div style="text-align:left;margin:0 0 18px;">
+      <p class="desc" style="margin:0 0 6px;font-weight:600;">Movimientos de hoy</p>
+      ${_preguntaDiaMovsHtml()}
+    </div>
+    <div class="pd-acc" style="display:flex;flex-direction:column;gap:10px;">
+      <button type="button" class="primary" style="padding:14px;font-size:1rem;" id="pdDictar">🎤 Dictar un gasto</button>
+      <button type="button" style="padding:14px;font-size:1rem;" id="pdMano">✍ Cargar a mano</button>
+      <button type="button" style="padding:14px;font-size:1rem;" id="pdAdjuntar">📎 Adjuntar foto o resumen</button>
+      <button type="button" style="padding:14px;font-size:1rem;" id="pdNada">No gasté nada más</button>
+    </div></div>`;
+  document.body.appendChild(ov);
+  $('pdDespues').onclick=_cerrarPreguntaDia;
+  // Los clicks se disparan en el mismo gesto del usuario: el micrófono y el selector de archivos lo exigen
+  $('pdDictar').onclick=()=>_responderPreguntaDia(()=>$('btnVoz').click());
+  $('pdMano').onclick=()=>_responderPreguntaDia(_preguntaCargarAMano);
+  $('pdAdjuntar').onclick=()=>_responderPreguntaDia(()=>$('btnCaptura').click());
+  $('pdNada').onclick=()=>_responderPreguntaDia();
+}
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') _cerrarPreguntaDia(); });
 
 // ═══════════════════════════════════════════════════════
 // PDF / PRINT — INFORME

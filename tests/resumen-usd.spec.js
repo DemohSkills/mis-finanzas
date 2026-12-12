@@ -1,6 +1,6 @@
 // @ts-check
 // Tests para PARTE 1: campo usd/usdPagado en compromiso tipo resumen
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

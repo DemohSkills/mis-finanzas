@@ -2,7 +2,7 @@
  * Propósito de las transferencias recibidas (Mercado Pago / Santander).
  * Datos FICTICIOS; las líneas del PDF se arman igual que en importar-mp-reservas.spec.js.
  */
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

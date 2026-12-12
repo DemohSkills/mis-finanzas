@@ -1,5 +1,5 @@
 // Reparto de una transferencia recibida entre ítems de Delux al clasificarla como "Sueldo Delux"
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

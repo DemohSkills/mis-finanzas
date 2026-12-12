@@ -1,5 +1,5 @@
 // Gráfico «Patrimonio neto» (cP): rangos, media móvil con chips y tooltip por índice
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

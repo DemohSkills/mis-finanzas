@@ -41,6 +41,13 @@ PWA de finanzas personales (single-page app). Funciona offline. Publicada con Gi
 | `finanzas-v1-det-<id>` | boolean — sección plegable `<id>` abierta o plegada (las copias de Gastos en Evolución usan `finanzas-v1-det-det-ev-…`, ver fila anterior) |
 | `finanzas-v1-pat-chart` | `{ rango: '7'/'30'/'90'/'all', mm: 3/5/10/20/50/100/200, verP: boolean, verMM: boolean }` — preferencias del gráfico «Patrimonio neto» (default `'30'`, 3, true, true); valores inválidos caen al default |
 | `finanzas-v1-var-per` | `1` (default) / `7` / `30` / `90` — período en días del cuadro de variaciones |
+| `finanzas-v1-pregunta-dia` | `'YYYY-MM-DD'` — último día en que se respondió «¿Gastaste algo hoy?» |
+
+## «¿Gastaste algo hoy?» (ventana al abrir)
+- `initApp` → `programarPreguntaDia()`: si la clave no es `hoy()`, muestra `#overlayPreguntaDia`. Si hay otra `.overlay` visible (emergente de USD, modal) o el micrófono activo, reintenta cada 300 ms hasta que se libere: nunca dos ventanas juntas.
+- Los 4 botones (Dictar, Cargar a mano, Adjuntar, «No gasté nada más») marcan el día; «✕ Más tarde» y Escape no. Dictar y Adjuntar hacen `.click()` sobre `#btnVoz` / `#btnCaptura` en el mismo gesto (sin lógica duplicada).
+- Lista los movimientos de hoy sin `soloHistorial` (incluye las dos patas de una transferencia), hasta 5 + «y N más».
+- Tests: `pregunta-dia.spec.js`. Los demás specs importan `./_fixtures` en lugar de `@playwright/test`: marca el día como respondido al tocar el PIN. Todo spec nuevo que desbloquee debe usar `./_fixtures`.
 
 ## Borradores de gastos
 - `estado.borradores = [{id, creado, fecha, monto, medio, categoria, nota}]` vive dentro de `finanzas-v1` (sin clave nueva de localStorage); viaja en el backup (`estado.borradores`) y `cargar()` lo migra a `[]`.

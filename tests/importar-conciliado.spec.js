@@ -2,7 +2,7 @@
  * Tests para recordatorio "conciliado hasta" e importador con omisión automática.
  * Datos FICTICIOS, fixtures sintéticos.
  */
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

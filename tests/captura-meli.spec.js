@@ -1,6 +1,6 @@
 // @ts-check
 // Carga de días de «Meli Extra» desde capturas. Sin API real: se intercepta api.anthropic.com. Datos ficticios.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

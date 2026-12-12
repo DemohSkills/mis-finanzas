@@ -1,5 +1,5 @@
 // Ganancia bruta del mes: la comparación «vs mes anterior» solo aparece si el mes anterior está completo
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').split(path.sep).join('/');
 const mov = (id, fecha, monto, tipo = 'ingreso') => ({ id, tipo, fecha, monto, medio: 'Banco Santander', categoria: tipo === 'ingreso' ? 'Sueldo/Honorarios' : 'Varios', descripcion: 'x ' + id });

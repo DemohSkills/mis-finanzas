@@ -2,7 +2,7 @@
  * Tests Tarea 1: botón Actualizar movido a ⚙️ + atajo toque en "Pulse".
  */
 // @ts-check
-const { test, expect, chromium } = require('@playwright/test');
+const { test, expect, chromium } = require('./_fixtures');
 const path = require('path');
 
 const FILE_URL = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

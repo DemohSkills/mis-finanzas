@@ -1,7 +1,7 @@
 // @ts-check
 // Borradores con cuotas (versión mínima): el borrador con N cuotas cruza solo con la cuota 1 del plan en la Visa.
 // Datos ficticios.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 const { buildVisaAoa } = require('./_visa-aoa');
 

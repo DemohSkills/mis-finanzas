@@ -1,6 +1,6 @@
 // @ts-check
 // Dictado de un gasto fijo (modo «🧾 Pagar fijo»): un solo gasto + el fijo marcado pagado ese mes. Sin API real. Datos ficticios.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

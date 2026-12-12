@@ -1,5 +1,5 @@
 // El micrófono flotante no tapa el final de las pestañas
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const INDEX = pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;

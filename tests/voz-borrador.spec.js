@@ -1,7 +1,7 @@
 // @ts-check
 // Dictado por voz en modo borrador (palabra "borrador"): guarda en estado.borradores sin tocar saldos.
 // Sin API real: se intercepta api.anthropic.com. Datos ficticios.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

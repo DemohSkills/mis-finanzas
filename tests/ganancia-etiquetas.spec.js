@@ -1,5 +1,5 @@
 // Ganancia bruta del mes: las etiquetas largas envuelven en dos renglones, sin "…" y sin mover barra ni monto
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').split(path.sep).join('/');
 const ing = (id, fecha, monto, categoria, extra = {}) => ({ id, tipo: 'ingreso', fecha, monto, medio: 'Banco Santander', categoria, descripcion: 'x ' + id, ...extra });

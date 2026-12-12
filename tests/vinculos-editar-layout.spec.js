@@ -1,5 +1,5 @@
 // Vínculos: botón ✎ en cada ítem y filas cuyo nombre nunca se parte a mitad de palabra (también en Patrimonio)
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').split(path.sep).join('/');

@@ -3,7 +3,7 @@
  * Usa fixture sintético con la misma estructura que el archivo real.
  * parseVisaXlsx() recibe el AOA generado por SheetJS.
  */
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

@@ -1,5 +1,5 @@
 /** Modal «Clasificar transferencias recibidas»: muestra la cuenta de cada ingreso. Datos FICTICIOS. */
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');
 const TEMAS = ['auto', 'claro', 'oscuro', 'negro', 'neon-azul', 'neon-turquesa', 'neon-violeta'];

@@ -1,5 +1,5 @@
 // Tests para tarjetas standalone en Vínculos (items con persona fuera de Préstamos con personas)
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

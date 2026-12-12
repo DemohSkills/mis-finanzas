@@ -1,6 +1,6 @@
 // @ts-check
 // Tests para PARTE 2: fijos pagados con tarjeta que tiene resumen no deben contarse dos veces
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

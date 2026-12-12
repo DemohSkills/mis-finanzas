@@ -1,7 +1,7 @@
 // @ts-check
 // Dictado de un pago recibido (modo «🤝 Cobro»): ingreso + descuento del ítem de Cobros pendientes en un solo paso.
 // Sin API real: se intercepta api.anthropic.com. Datos ficticios.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

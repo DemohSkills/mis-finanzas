@@ -1,5 +1,5 @@
 // "A pagar" (orden por vencimiento): las cuotas se proyectan en cada mes pendiente y los fijos en todos los meses mostrados
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

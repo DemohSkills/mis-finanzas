@@ -9,7 +9,7 @@
  *  7. Modo ojo oculta importes y valores de cinta en Inicio
  */
 // @ts-check
-const { test, expect, chromium } = require('@playwright/test');
+const { test, expect, chromium } = require('./_fixtures');
 const path = require('path');
 
 const INDEX = 'file:///' + path.resolve(__dirname, '..', 'index.html').replace(/\\/g, '/');

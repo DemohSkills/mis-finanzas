@@ -3,7 +3,7 @@
  * Usa fixtures sintéticos inventados (datos FICTICIOS, no reales).
  * El xlsx se genera en el test con la misma estructura que el banco.
  */
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_fixtures');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
