@@ -398,3 +398,4 @@ PWA de uso personal en un solo archivo (`index.html` + `sw.js` + `manifest.json`
 - 2026-12-08: Se quita el filtro de tipos del selector del botón «+»: en el celular los .xls/.pdf seguían deshabilitados aun con los tipos MIME explícitos. Lo elegido se valida en la app; sin test automatizado posible para el selector nativo.
 - 2026-12-08: Se puede importar el resumen de cuenta de Santander en PDF (botón «+» y Configuración), con el mismo camino que el Excel y verificación de saldos, porque es el formato que se tiene a mano en el celular.
 - 2026-12-12: ventana «¿Gastaste algo hoy?» al desbloquear (una vez por día, después del emergente de USD), para no olvidar cargar los gastos del día.
+- 2026-12-12: la ventana «¿Gastaste algo hoy?» aparece cada 3 horas (antes una vez por día), también al volver a la app, y muestra cada transferencia en una sola fila, para recordar cargar gastos durante el día sin ruido.

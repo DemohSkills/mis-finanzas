@@ -6063,7 +6063,7 @@ function verificarAvisoBackup(){
   else if(vistaInicio) vistaInicio.prepend(banner); else document.querySelector('main').prepend(banner);
 }
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible'&&!document.getElementById('app')?.hidden){ verificarAvisoBackup(); evaluarAvisosUsd(); }
+  if(document.visibilityState==='visible'&&!document.getElementById('app')?.hidden){ verificarAvisoBackup(); evaluarAvisosUsd(); programarPreguntaDia(); }
 });
 
 // ═══════════════════════════════════════════════════════
@@ -6199,19 +6199,32 @@ setInterval(evaluarAvisosUsd,60000);
 // PREGUNTA DEL DÍA — «¿Gastaste algo hoy?»
 // ═══════════════════════════════════════════════════════
 const PREGUNTA_DIA_K='finanzas-v1-pregunta-dia';
+const PREGUNTA_DIA_HORAS=3;
 const PREGUNTA_DIA_FILAS=5;
 const PREGUNTA_DIA_ESPERA_MS=300;
 let _pregDiaTimer=null;
 
-// Se llama al abrir la app. Si hay otra ventana (USD, un modal) espera a que se cierre: nunca dos juntas.
+// La clave guarda la próxima aparición (ISO). Un valor viejo 'YYYY-MM-DD' o ilegible cuenta como vencido.
+function _preguntaDiaVencida(){
+  const v=ls.get(PREGUNTA_DIA_K);
+  if(typeof v!=='string'||!v.includes('T')) return true;
+  return !(Date.now()<Date.parse(v));
+}
+function _posponerPreguntaDia(){
+  ls.set(PREGUNTA_DIA_K,new Date(Date.now()+PREGUNTA_DIA_HORAS*3600000).toISOString());
+}
+
+// Se llama al abrir la app y al volver a ella. Si hay otra ventana (USD, un modal) espera a que se cierre: nunca dos juntas.
 function programarPreguntaDia(){
-  if(_pregDiaTimer||ls.get(PREGUNTA_DIA_K)===hoy()) return;
+  if(_pregDiaTimer||!_preguntaDiaVencida()) return;
   if(_intentarPreguntaDia()) return;
   _pregDiaTimer=setInterval(()=>{
     if(_intentarPreguntaDia()){ clearInterval(_pregDiaTimer); _pregDiaTimer=null; }
   },PREGUNTA_DIA_ESPERA_MS);
 }
-function _intentarPreguntaDia(){
+function _intentarPreguntaDia(){ // true = no hay nada más que esperar
+  if(!_preguntaDiaVencida()||document.getElementById('overlayPreguntaDia')) return true;
+  if(document.visibilityState==='hidden') return false;
   if(document.querySelector('.overlay:not([hidden])')) return false;
   if($('btnVoz').classList.contains('listening')||!$('voiceConfirm').hidden) return false;
   _mostrarPreguntaDia();
@@ -6220,21 +6233,41 @@ function _intentarPreguntaDia(){
 function _preguntaDiaMovsHtml(){
   const movs=estado.gastos.filter(g=>g.fecha===hoy()&&!g.soloHistorial).sort((a,b)=>(b.creado||0)-(a.creado||0));
   if(!movs.length) return '<p class="desc" style="margin:0;">Todavía no cargaste nada hoy</p>';
-  const filas=movs.slice(0,PREGUNTA_DIA_FILAS).map(g=>`<div class="pd-fila" style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-size:.88rem;">
-      <span style="min-width:0;overflow-wrap:anywhere;">${esc(g.descripcion||g.categoria)} · ${esc(g.medio)}</span>
-      <span style="white-space:nowrap;">${g.tipo==='ingreso'?'+':'−'}${fmtV(g.monto)}</span></div>`).join('');
-  const resto=movs.length-PREGUNTA_DIA_FILAS;
+  const items=_preguntaDiaItems(movs);
+  const filas=items.slice(0,PREGUNTA_DIA_FILAS).map(({texto,importe})=>`<div class="pd-fila" style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-size:.88rem;">
+      <span style="min-width:0;overflow-wrap:anywhere;">${texto}</span>
+      <span class="pd-imp" style="white-space:nowrap;">${importe}</span></div>`).join('');
+  const resto=items.length-PREGUNTA_DIA_FILAS;
   return filas+(resto>0?`<p class="desc pd-mas" style="margin:6px 0 0;">y ${resto} más</p>`:'');
+}
+// Una fila por movimiento; las dos patas de una transferencia (mismo transferId, como en renderHistorial) son una sola.
+function _preguntaDiaItems(movs){
+  const pares={};
+  for(const g of movs){ if(g.transferencia&&g.transferId) (pares[g.transferId]||=[]).push(g); }
+  const vistos=new Set();
+  const apagado=m=>`<span style="color:var(--muted);">${fmtV(m)}</span>`;
+  return movs.flatMap(g=>{
+    if(!g.transferencia) return [{ texto:`${esc(g.descripcion||g.categoria)} · ${esc(g.medio)}`, importe:(g.tipo==='ingreso'?'+':'−')+fmtV(g.monto) }];
+    const par=pares[g.transferId];
+    if(par?.length!==2) return [{ texto:`⇄ Transferencia · ${esc(g.medio)}`, importe:apagado(g.monto) }];
+    if(vistos.has(g.transferId)) return [];
+    vistos.add(g.transferId);
+    const salida=par.find(p=>(p.tipo||'gasto')==='gasto')||par[0];
+    const entrada=par.find(p=>p!==salida);
+    return [{ texto:`⇄ ${esc(salida.medio)} → ${esc(entrada.medio)}`, importe:apagado(salida.monto) }];
+  });
 }
 function _cerrarPreguntaDia(){ document.getElementById('overlayPreguntaDia')?.remove(); }
 function _responderPreguntaDia(accion){
-  ls.set(PREGUNTA_DIA_K,hoy());
+  _posponerPreguntaDia();
   _cerrarPreguntaDia();
   if(accion) accion();
 }
 function _preguntaCargarAMano(){
   mostrarVista('gastos');
-  resetForm();
+  // Puede aparecer al volver a la app: no pisar un movimiento nuevo a medio cargar
+  if(editandoId||!$('monto').value) resetForm();
+  else $('tipo').value='gasto';
   $('tipo').dispatchEvent(new Event('change'));
   $('det-form').open=true;
   $('form').scrollIntoView({block:'center'});
@@ -6257,14 +6290,14 @@ function _mostrarPreguntaDia(){
       <button type="button" style="padding:14px;font-size:1rem;" id="pdNada">No gasté nada más</button>
     </div></div>`;
   document.body.appendChild(ov);
-  $('pdDespues').onclick=_cerrarPreguntaDia;
+  $('pdDespues').onclick=()=>_responderPreguntaDia();
   // Los clicks se disparan en el mismo gesto del usuario: el micrófono y el selector de archivos lo exigen
   $('pdDictar').onclick=()=>_responderPreguntaDia(()=>$('btnVoz').click());
   $('pdMano').onclick=()=>_responderPreguntaDia(_preguntaCargarAMano);
   $('pdAdjuntar').onclick=()=>_responderPreguntaDia(()=>$('btnCaptura').click());
   $('pdNada').onclick=()=>_responderPreguntaDia();
 }
-document.addEventListener('keydown',e=>{ if(e.key==='Escape') _cerrarPreguntaDia(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&document.getElementById('overlayPreguntaDia')) _responderPreguntaDia(); });
 
 // ═══════════════════════════════════════════════════════
 // PDF / PRINT — INFORME

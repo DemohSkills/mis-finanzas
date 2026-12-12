@@ -44,6 +44,18 @@ async function desbloquear(page) {
   for (const d of PIN) await page.click(`button[data-d="${d}"]`);
 }
 const marca = page => page.evaluate(k => JSON.parse(localStorage.getItem(k)), PD);
+const H = 3600000;
+// La marca guarda la próxima aparición: ahora + 3 h (con margen por lo que tarda el test)
+async function esperaTresHoras(page) {
+  const [iso, ahora] = [await marca(page), await page.evaluate(() => Date.now())];
+  expect(iso).toMatch(/T.*Z$/);
+  expect(new Date(iso).getTime() - ahora).toBeGreaterThan(3 * H - 60000);
+  expect(new Date(iso).getTime() - ahora).toBeLessThanOrEqual(3 * H);
+}
+async function volverALaApp(page) {
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.clock.runFor(1000);
+}
 
 test('aparece después del PIN, con título y los 4 botones en orden', async ({ page }) => {
   const errores = await abrir(page);
@@ -59,24 +71,83 @@ test('aparece después del PIN, con título y los 4 botones en orden', async ({ 
   expect(errores).toEqual([]);
 });
 
-test('no aparece si ya se respondió hoy; sí si la marca es de otro día', async ({ page }) => {
-  await abrir(page, { ls: { [PD]: HOY } });
+test('no aparece antes de las 3 horas; aparece pasadas las 3 horas', async ({ page }) => {
+  await abrir(page);
+  await page.click('#pdNada');
+  await page.clock.fastForward(3 * H - 120000);
+  await volverALaApp(page);
+  await expect(page.locator(OV)).toHaveCount(0);
+  await page.reload();
+  await desbloquear(page);
   await expect(page.locator('#app')).toBeVisible();
   await expect(page.locator(OV)).toHaveCount(0);
-  await page.evaluate(k => localStorage.setItem(k, JSON.stringify('2026-10-25')), PD);
+  await page.clock.fastForward(180000);
   await page.reload();
   await desbloquear(page);
   await expect(page.locator(OV)).toBeVisible();
 });
 
-test('la ✕ no marca el día y vuelve a aparecer al reabrir', async ({ page }) => {
+test('aparece al volver a la app pasadas las 3 horas, una sola vez', async ({ page }) => {
+  await abrir(page);
+  await page.click('#pdNada');
+  await page.clock.fastForward(3 * H + 60000);
+  await volverALaApp(page);
+  await volverALaApp(page);
+  await expect(page.locator(OV)).toHaveCount(1);
+  await page.click('#pdDespues');
+  await page.clock.runFor(2000);
+  await expect(page.locator(OV)).toHaveCount(0);
+});
+
+test('en el PIN (sin desbloquear) volver a la app no la muestra', async ({ page }) => {
+  await abrir(page);
+  await page.click('#pdNada');
+  await page.clock.fastForward(4 * H);
+  await page.reload();
+  await volverALaApp(page);
+  await expect(page.locator(OV)).toHaveCount(0);
+});
+
+test('la ✕ y Escape también esperan 3 horas', async ({ page }) => {
   await abrir(page);
   await page.click('#pdDespues');
   await expect(page.locator(OV)).toHaveCount(0);
-  expect(await marca(page)).toBeNull();
-  await page.reload();
-  await desbloquear(page);
+  await esperaTresHoras(page);
+  await page.clock.fastForward(3 * H + 60000);
+  await volverALaApp(page);
   await expect(page.locator(OV)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator(OV)).toHaveCount(0);
+  await esperaTresHoras(page);
+});
+
+test('el valor viejo «YYYY-MM-DD» cuenta como vencido', async ({ page }) => {
+  await abrir(page, { ls: { [PD]: HOY } });
+  await expect(page.locator(OV)).toBeVisible();
+});
+
+test('con la tarjeta de voz abierta espera a que se cierre', async ({ page }) => {
+  await abrir(page);
+  await page.click('#pdNada');
+  await page.clock.fastForward(3 * H + 60000);
+  await page.evaluate(() => { document.getElementById('voiceConfirm').hidden = false; });
+  await volverALaApp(page);
+  await expect(page.locator(OV)).toHaveCount(0);
+  await page.evaluate(() => { document.getElementById('voiceConfirm').hidden = true; });
+  await page.clock.runFor(1000);
+  await expect(page.locator(OV)).toBeVisible();
+});
+
+test('«Cargar a mano» no borra lo que ya estaba escrito en el formulario', async ({ page }) => {
+  await abrir(page);
+  await page.click('#pdMano');
+  await page.fill('#descripcion', 'A medio cargar');
+  await page.fill('#monto', '500');
+  await page.clock.fastForward(3 * H + 60000);
+  await volverALaApp(page);
+  await page.click('#pdMano');
+  await expect(page.locator('#descripcion')).toHaveValue('A medio cargar');
+  await expect(page.locator('#monto')).toHaveValue('500');
 });
 
 test('«Dictar un gasto» cierra, marca el día y toca el micrófono', async ({ page }) => {
@@ -85,7 +156,7 @@ test('«Dictar un gasto» cierra, marca el día y toca el micrófono', async ({ 
   await page.click('#pdDictar');
   await expect(page.locator(OV)).toHaveCount(0);
   expect(await page.evaluate(() => window.__voz)).toBe(1);
-  expect(await marca(page)).toBe(HOY);
+  await esperaTresHoras(page);
 });
 
 test('«Cargar a mano» abre Cargar movimiento como Gasto', async ({ page }) => {
@@ -96,7 +167,7 @@ test('«Cargar a mano» abre Cargar movimiento como Gasto', async ({ page }) => 
   await expect(page.locator('#det-form')).toHaveAttribute('open', '');
   await expect(page.locator('#tipo')).toHaveValue('gasto');
   await expect(page.locator('#monto')).toBeVisible();
-  expect(await marca(page)).toBe(HOY);
+  await esperaTresHoras(page);
 });
 
 test('«Adjuntar foto o resumen» abre el selector del botón +', async ({ page }) => {
@@ -104,14 +175,14 @@ test('«Adjuntar foto o resumen» abre el selector del botón +', async ({ page 
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#pdAdjuntar')]);
   expect(await chooser.element().getAttribute('id')).toBe('capFile');
   await expect(page.locator(OV)).toHaveCount(0);
-  expect(await marca(page)).toBe(HOY);
+  await esperaTresHoras(page);
 });
 
 test('«No gasté nada más» cierra y marca el día', async ({ page }) => {
   await abrir(page);
   await page.click('#pdNada');
   await expect(page.locator(OV)).toHaveCount(0);
-  expect(await marca(page)).toBe(HOY);
+  await esperaTresHoras(page);
 });
 
 test('lista de hoy: hasta 5, «y N más», sin solo historial ni otros días', async ({ page }) => {
@@ -157,6 +228,44 @@ test('si desde USD se abre «Ya compré», espera a que se cierre ese modal', as
   await page.evaluate(() => { document.getElementById('compraUsdModal').hidden = true; });
   await page.clock.runFor(1000);
   await expect(page.locator(OV)).toBeVisible();
+});
+
+const pata = (i, tipo, medio, extra = {}) => mov(i, { tipo, medio, monto: 5000, transferencia: true, transferId: 't1', descripcion: 'Transferencia', ...extra });
+const filasDe = page => page.locator(`${OV} .pd-fila`);
+
+test('una transferencia es una sola fila «origen → destino», sin signo y apagada', async ({ page }) => {
+  await abrir(page, { gastos: [pata(1, 'gasto', 'Banco Santander'), pata(2, 'ingreso', 'Mercado Pago')] });
+  await expect(filasDe(page)).toHaveCount(1);
+  await expect(filasDe(page)).toContainText('⇄ Banco Santander → Mercado Pago');
+  const imp = filasDe(page).locator('.pd-imp');
+  await expect(imp).toHaveText(/^\$\s?5\.000$/);
+  const [color, muted] = await imp.locator('.amt').evaluate(e => {
+    const ref = document.createElement('span'); ref.style.color = 'var(--muted)'; document.body.appendChild(ref);
+    return [getComputedStyle(e).color, getComputedStyle(ref).color];
+  });
+  expect(color).toBe(muted);
+});
+
+test('transferencia sin par (falta una pata o sin transferId)', async ({ page }) => {
+  await abrir(page, { gastos: [
+    pata(1, 'gasto', 'Banco Santander'),
+    pata(2, 'ingreso', 'Efectivo', { transferId: undefined }),
+  ] });
+  await expect(filasDe(page)).toHaveCount(2);
+  await expect(filasDe(page).nth(0)).toContainText('⇄ Transferencia · Efectivo');
+  await expect(filasDe(page).nth(1)).toContainText('⇄ Transferencia · Banco Santander');
+  await expect(page.locator(`${OV} .pd-imp`)).toHaveText([/^\$/, /^\$/]);
+});
+
+test('el límite de 5 cuenta la transferencia como una fila', async ({ page }) => {
+  const gastos = [1, 2, 3, 4, 5].map(i => mov(i));
+  gastos.push(pata(6, 'gasto', 'Banco Santander'), pata(7, 'ingreso', 'Mercado Pago'));
+  await abrir(page, { gastos, ls: { 'finanzas-v1-ocultar': true } });
+  await expect(filasDe(page)).toHaveCount(5);
+  await expect(filasDe(page).first()).toContainText('⇄');
+  await expect(page.locator(`${OV} .pd-mas`)).toHaveText('y 1 más');
+  // modo ojo: el importe de la transferencia también queda oculto
+  expect(await filasDe(page).first().locator('.amt').evaluate(e => getComputedStyle(e).fontSize)).toBe('0px');
 });
 
 const TEMAS = ['auto', 'claro', 'oscuro', 'negro', 'neon-azul', 'neon-turquesa', 'neon-violeta'];

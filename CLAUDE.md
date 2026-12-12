@@ -41,13 +41,13 @@ PWA de finanzas personales (single-page app). Funciona offline. Publicada con Gi
 | `finanzas-v1-det-<id>` | boolean — sección plegable `<id>` abierta o plegada (las copias de Gastos en Evolución usan `finanzas-v1-det-det-ev-…`, ver fila anterior) |
 | `finanzas-v1-pat-chart` | `{ rango: '7'/'30'/'90'/'all', mm: 3/5/10/20/50/100/200, verP: boolean, verMM: boolean }` — preferencias del gráfico «Patrimonio neto» (default `'30'`, 3, true, true); valores inválidos caen al default |
 | `finanzas-v1-var-per` | `1` (default) / `7` / `30` / `90` — período en días del cuadro de variaciones |
-| `finanzas-v1-pregunta-dia` | `'YYYY-MM-DD'` — último día en que se respondió «¿Gastaste algo hoy?» |
+| `finanzas-v1-pregunta-dia` | fecha y hora ISO de la próxima aparición de «¿Gastaste algo hoy?» (ahora + `PREGUNTA_DIA_HORAS` = 3). Un valor viejo `YYYY-MM-DD` cuenta como vencido |
 
-## «¿Gastaste algo hoy?» (ventana al abrir)
-- `initApp` → `programarPreguntaDia()`: si la clave no es `hoy()`, muestra `#overlayPreguntaDia`. Si hay otra `.overlay` visible (emergente de USD, modal) o el micrófono activo, reintenta cada 300 ms hasta que se libere: nunca dos ventanas juntas.
-- Los 4 botones (Dictar, Cargar a mano, Adjuntar, «No gasté nada más») marcan el día; «✕ Más tarde» y Escape no. Dictar y Adjuntar hacen `.click()` sobre `#btnVoz` / `#btnCaptura` en el mismo gesto (sin lógica duplicada).
-- Lista los movimientos de hoy sin `soloHistorial` (incluye las dos patas de una transferencia), hasta 5 + «y N más».
-- Tests: `pregunta-dia.spec.js`. Los demás specs importan `./_fixtures` en lugar de `@playwright/test`: marca el día como respondido al tocar el PIN. Todo spec nuevo que desbloquee debe usar `./_fixtures`.
+## «¿Gastaste algo hoy?» (cada 3 horas)
+- `programarPreguntaDia()` se llama desde `initApp` y desde `visibilitychange` (junto a `evaluarAvisosUsd`, solo desbloqueada); si venció la marca, muestra `#overlayPreguntaDia`. Si hay otra `.overlay` visible, el micrófono activo, la tarjeta de voz o la app en segundo plano, reintenta cada 300 ms: nunca dos ventanas juntas.
+- Los 4 botones, «✕ Más tarde» y Escape posponen 3 horas. Dictar y Adjuntar hacen `.click()` sobre `#btnVoz` / `#btnCaptura` en el mismo gesto. «Cargar a mano» no resetea un movimiento nuevo a medio cargar (con monto).
+- Lista los movimientos de hoy sin `soloHistorial`, hasta 5 filas + «y N más». Las dos patas de una transferencia (`transferId`) son una fila «⇄ Origen → Destino», sin signo y en `--muted`; sin par: «⇄ Transferencia · medio».
+- Tests: `pregunta-dia.spec.js`. Los demás specs importan `./_fixtures` en lugar de `@playwright/test`: deja la próxima aparición en el año 9999 al tocar el PIN. Todo spec nuevo que desbloquee debe usar `./_fixtures`.
 
 ## Borradores de gastos
 - `estado.borradores = [{id, creado, fecha, monto, medio, categoria, nota}]` vive dentro de `finanzas-v1` (sin clave nueva de localStorage); viaja en el backup (`estado.borradores`) y `cargar()` lo migra a `[]`.
